@@ -225,7 +225,7 @@ func runInit(args []string) int {
 		return 2
 	}
 
-	res, err := kit.Init(templates, root, *stack, *forge)
+	res, err := kit.Init(templates, root, *stack, *forge, version())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "kit init: %v\n", err)
 		return 2

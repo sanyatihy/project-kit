@@ -99,7 +99,7 @@ Plan when asked. For work that began without a plan, use the spike route below.
    - **2**: the command could not run; fix the reported cause before retrying.
    A claimed branch or worktree belonging to another agent is not yours to clean up.
 7. Each agent works in its own checkout. Do not share a working tree, index or claim.
-   A branch citing a id (four or more digits) is a claim; recorded direct work and spikes cite none.
+   A branch citing an id (four or more digits) is a claim; recorded direct work and spikes cite none.
 8. For directly requested changes or exploration, use `kit start --work "<outcome>"`.
    It records intent on a spike branch of its own; small changes also use this route.
    Do not turn a pending plan into a spike to bypass approval. When done,
@@ -123,7 +123,8 @@ Plan when asked. For work that began without a plan, use the spike route below.
 12. Discovered work becomes a task box, a new feature, or a BACKLOG entry. Append a box
     unless it blocks the work below. Revise an incorrect task in its own commit with
     the reason in Log; never silently delete unfinished work.
-13. Use `kit drop <id> "<why>"` for a plan that should not be built. Use `kit release
+13. Use `kit drop <id> "<why>"` for a plan that should not be built, and `kit release
+    plan/<round> "<why>"` for a round abandoned before review. Use `kit release
     <id>` to surrender untouched work. To pause work with changes, run `kit pause
     "<why>"`: it commits the tree, records the reason, pushes and names what remains,
     keeping the claim. Then open the pull request unfinished.
@@ -154,8 +155,8 @@ Plan when asked. For work that began without a plan, use the spike route below.
 19. After any merge, return to a trunk checkout, pull with --ff-only, then run
     `kit audit` and `kit next`. Dependencies unlock only once their merged work is here.
     Release your retained merged claims with `kit release`; custom checkouts are preserved.
-    If work merged as Draft, preserve unchecked tasks and resolve its retained claim;
-    never mark missing validation complete. Duplicate ids from offline drafting must be
+    A Draft may merge as a checkpoint: its claim carries on, so merge the trunk into it
+    and continue; never mark missing validation complete. Duplicate ids from offline drafting must be
     resolved before either doc is claimed.
 
 ### Writing

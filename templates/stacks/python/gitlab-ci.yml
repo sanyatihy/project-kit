@@ -1,11 +1,6 @@
-# One gate: the same `make check` you run locally. Deployment lives in its own
+# One gate: the same `make check` you run locally, then `kit audit --strict` in a
+# job of its own, which fails on a HIGH finding. Deployment lives in its own
 # pipeline, added when the project has something to deploy.
-#
-# `kit audit --strict` deliberately does not run here. It would mean installing
-# the kit, which is a private module, which means a credential in every project
-# scaffolded from this template — one more secret to store and rotate in each
-# repo, and a first pipeline that fails until someone sets it. Drift is cheap to
-# catch locally, where `kit next` is already being run; it is not worth that.
 #
 # Two things are yours to set, because no template can guess them and they differ
 # between one GitLab instance and the next:
@@ -38,3 +33,19 @@ check:
     - uv python install
     - uv sync --locked
     - make check
+
+# Go only builds the kit. The pin is the version that generated this file; kit init
+# moves it on upgrade.
+audit:
+  stage: check
+  image: golang:{{goversion}}
+  tags: []
+  timeout: 15m
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - go install github.com/sanyatihy/project-kit/cmd/kit@{{kitversion}}
+    - kit audit --strict

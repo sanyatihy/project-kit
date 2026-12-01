@@ -1,11 +1,6 @@
-# One gate: the same `make check` you run locally. Deployment lives in its own
-# pipeline, added when the project has something to deploy.
-#
-# `kit audit --strict` deliberately does not run here. It would mean installing
-# the kit, which is a private module, which means a credential in every project
-# scaffolded from this template — one more secret to store and rotate in each
-# repo, and a first pipeline that fails until someone sets it. Drift is cheap to
-# catch locally, where `kit next` is already being run; it is not worth that.
+# One gate: the same `make check` you run locally, then `kit audit --strict`, which
+# fails on a HIGH finding. Deployment lives in its own pipeline, added when the
+# project has something to deploy.
 #
 # Two things are yours to set, because no template can guess them and they differ
 # between one GitLab instance and the next:
@@ -19,6 +14,8 @@ stages: [check]
 
 variables:
   GOTOOLCHAIN: local
+  # Full history and branches: the audit reads claims and frozen docs from them.
+  GIT_DEPTH: 0
 
 check:
   stage: check
@@ -38,3 +35,6 @@ check:
   script:
     - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
     - make check
+    # The kit version that generated this file; kit init moves the pin on upgrade.
+    - go install github.com/sanyatihy/project-kit/cmd/kit@{{kitversion}}
+    - kit audit --strict

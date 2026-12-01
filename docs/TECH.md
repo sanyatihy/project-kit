@@ -116,8 +116,17 @@ belong to the agent runner, not kit.
   certify PR creation, approval or merge authority. Disposable pre-receive fixtures
   test denied trunk writes; live hosted permissions still require authenticated evidence. Agents use their forge interface,
   then continue independent approved work from an updated trunk checkout.
-- Next adds an action containing actor, kind, checkout and optional argv. Work merged
-  as Draft with a retained claim produces merged-before-submit; unchecked tasks survive.
+- Next adds an action containing actor, kind, checkout and optional argv. A Draft merged
+  with open boxes is a checkpoint: its claim stays live, and `stalled` ages it from the
+  newest commit citing the id. A claim this clone holds on a feature Submitted on the
+  trunk is listed for `kit release`; release accepts a squash merge when a trunk commit
+  touching the doc carried every file the branch changed as the branch has it.
+- A trunk checkout behind or diverged from the published trunk is one line in `next`
+  (action `update_trunk` when behind only) and `checkout-stale` in `audit`, never a
+  per-feature blocker. Offline or unreadable state still blocks each free feature.
+  A detached HEAD ahead of the trunk is a CI merge ref and is not reported.
+- `stalled` is quiet while a claim's tip is its Pause commit. An unclaimed Draft whose
+  newest Log entry is a pause shows that reason on the board.
 
 ## IDs, claims and recovery
 
@@ -126,9 +135,13 @@ belong to the agent runner, not kit.
 - Reservation objects name the id, title and date over git's empty tree; legacy backfills
   may point directly to that tree. Ask git for its hash to support SHA-256 repositories.
   Init backfills existing ids. No remote means local allocation without cross-clone safety.
-- Reservation reads fetch and mirror their namespace once per repo read. Disposal checks
-  local and advertised branch trees, the age horizon and readable remote evidence, then
-  leases the observed ref. Deleted or reverted historical docs alone do not hold an id.
+- Reservation reads fetch and mirror their namespace once per repo read. Dropping an id
+  rewrites its ref to a commit whose body carries `Dropped: <why>`, leasing the observed
+  tip; the ref is never deleted, so the number is never handed out again and needs no
+  age horizon. A doc on any branch tree refuses it. Deleted or reverted historical docs
+  alone do not hold an id. `drop` on a doc absent from the trunk, Submitted or not, also
+  retires its id. `release plan/<round>` and a planning `finish` retire ids whose docs
+  the round added and no branch still holds.
 - New claims use `work/<id>`, independent of title and filename. Legacy filename branches
   remain valid claims and prevent a second acquisition. Writers upgrade together.
 - Acquisition pushes a unique empty receipt commit. `refs/kit/claims/<id>` preserves the
@@ -193,10 +206,17 @@ belong to the agent runner, not kit.
   split-claim and id-mismatch are HIGH. Keep issuer patterns in audit.go, never templates.
   `needs-unstated` is LOW because a citation alone cannot prove a dependency. It reads
   Problem and Design only for nonterminal plans. Secret checks use issuer-specific shapes.
-  `doc-long` is LOW and reads Draft and Parked docs only. It flags a table rule in
-  Problem, or a Design prose block of more than three sentences. Lists, tables, quotes,
-  fenced code and code spans are not prose. A sentence ends at `.`, `?` or `!` before
-  whitespace. It never counts words.
+  `doc-long` is LOW and reads Drafts only, and within them only prose the trunk does not
+  already hold: a doc absent from the trunk, or a section that differs from its trunk
+  copy. An approved plan is never judged for style. It flags a table rule in Problem, a
+  Design prose block of more than three sentences, more than twelve task boxes, or an
+  HTML comment outside fences and code spans. `finish` refuses it on the docs it
+  submits or publishes. Lists, tables, quotes, fenced code and code spans are not prose.
+  A sentence ends at `.`, `?` or `!` before whitespace. It never counts words.
+- `frozen-doc` reports a Submitted-on-trunk doc only when it differs from both the trunk
+  and the merge-base, so a doc merged after the last pull is staleness, not an edit.
+- Every kit command `audit` or `next` prints is parsed against that command's `--help`
+  options by a conformance test over every registered check's case.
 - Unreadable docs produce HIGH findings and skip other feature checks. Terminal docs
   retain frontmatter and secret checks. Frozen-doc compares against published trunk
   online or local history offline; deleted docs and unreadable evidence remain findings.
@@ -241,6 +261,10 @@ belong to the agent runner, not kit.
 - Forge selection uses explicit choice, existing CI, remote host, then project path.
   Unknown forge writes no CI and reports it. Stack scaffolds include their gitignore;
   docs-only init ignores editor and OS debris. Deployment scaffolding is excluded.
+- Generated CI runs `make check`, then installs the kit at the release that generated it
+  and runs `kit audit --strict` over a full-history checkout. A development or dirty
+  build pins `@latest`. Init moves the pin in an existing generated pipeline to its own
+  release and touches nothing else in the file.
 - Templates cannot be valid Go packages or nested modules: use gomod, gitignore and
   main.go.tmpl. Embed from assets.go because go:embed cannot reach a parent directory.
 - Frontmatter closes only on a line exactly `---`; writes stay inside it. Trailing comments
@@ -287,8 +311,7 @@ developer's `~/.gitconfig`, so three tests — including the one written to catc
 Coverage of the driver process is not coverage of the tested binary; no percentage is reported.
 
 The module is public: `go install …/cmd/kit@latest` needs no credentials and resolves to
-the newest tag. Generated CI does not run kit audit yet (BACKLOG); this repo audits its
-own source. After merge, reinstall and publish a tag.
+the newest tag. After merge, reinstall and publish a tag.
 
 Release binds the complete gate and annotated tag to one clean published trunk commit.
 Retry reuses the same tag; conflicts and unreadable state refuse. Verify the remote tag

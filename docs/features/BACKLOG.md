@@ -57,17 +57,6 @@ design covers; an unreachable one is the case it does not. `next` and `audit` bo
 **Promote when:** an agent is seen unable to draft, or a round is delayed by a remote that
 was down.
 
-## A reservation cannot be released before the horizon, and nothing else can reach it
-
-`kit drop <id> --reservation` refuses a reservation younger than the `stalled` horizon, which is right for
-a draft in flight and wrong for one whose branch was deleted minutes ago. There is no
-`--force`, so the only way past is `git push origin --delete refs/kit/ids/<id>` — the raw
-command 0046 gave `release` a flag to avoid, for the reason it gave there: an agent that
-cannot do it through the kit reaches for git, and the kit stops being the record.
-
-**Value:** the kit stays the record for the one disposal path that leaves it.
-**Promote when:** fired — 0074 was released by hand on 2026-09-01.
-
 ## The comments already written carry the incidents their feature docs hold
 
 21% of non-test source is comment — 2,110 lines of 10,181 on 2026-10-29 — and 104 blocks
@@ -99,15 +88,6 @@ must cover human approval, claim ownership, failed checks and safe recovery.
 **Value:** smaller instruction context without losing established behavior or engineering guidance.
 **Promote when:** paired behavioral evidence supports a candidate and the operator chooses
 guidance compression; smaller word counts or passing kit tests alone do not qualify.
-
-## Generated CI does not run `kit audit`
-
-The stack CI templates skip `kit audit --strict` because installing a private module needed
-a credential in every project; their own comment says adding it back costs nothing once the
-kit is public. Drift then reaches review unchecked in every scaffolded project.
-
-**Value:** every project's CI refuses the HIGH findings this repo's CI already refuses.
-**Promote when:** the repository is public.
 
 ## Per-claim git reads are not batched
 

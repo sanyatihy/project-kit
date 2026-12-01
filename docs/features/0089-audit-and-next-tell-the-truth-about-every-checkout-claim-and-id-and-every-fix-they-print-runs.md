@@ -78,7 +78,7 @@ Files: `internal/kit/audit.go`, `internal/kit/handoff.go`, `internal/kit/next.go
 - [x] A Draft may merge as a checkpoint and keep its claim, and stalled and the board read checkpoints and pauses as live
 - [x] A reserved id is retired with its reason instead of deleted, including through drop on an unmerged doc and release of a planning branch
 - [x] Plan prose is judged when it is published, and next lists retained merged claims
-- [ ] Generated CI runs the pinned kit audit --strict, and TECH, help, the protocol and BACKLOG match
+- [x] Generated CI runs the pinned kit audit --strict, and TECH, help, the protocol and BACKLOG match
 
 ## Log
 

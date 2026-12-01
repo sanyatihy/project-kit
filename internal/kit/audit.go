@@ -495,7 +495,9 @@ func checkoutStale(s *repoState) []Finding {
 		return nil // frozen-doc already reports an unreadable trunk
 	}
 	why := s.r.trunkLagProblem(ref)
-	if why == "" {
+	// A detached HEAD ahead of the trunk is a candidate under test — CI's merge ref — not
+	// a stale checkout.
+	if why == "" || (s.r.HeadBranch() == "" && !s.r.trunkBehindOnly) {
 		return nil
 	}
 	problem, fix, _ := strings.Cut(why, " — ")
