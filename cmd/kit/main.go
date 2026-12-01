@@ -153,6 +153,9 @@ func runFinish(args []string) int {
 			fmt.Printf("gate: skipped — only the feature doc's prose changed since %s, where the gate passed\n", result.GateSkipped[:min(12, len(result.GateSkipped))])
 		}
 		fmt.Printf("pr_title: %s\nbase: %s\nbranch: %s\ncandidate: %s\npublished: %t\n%s\n", result.PRTitle, result.Base, result.Branch, result.Candidate, result.Published, result.Next)
+		if result.Warning != "" {
+			fmt.Printf("warning: %s\n", result.Warning)
+		}
 	}
 	return 0
 }
@@ -183,7 +186,7 @@ func runStart(args []string) int {
 		fmt.Fprintf(os.Stderr, "kit start: %v\n", err)
 		return 2
 	}
-	fmt.Printf("branch: %s\ncheckout: %s\nagent: work in this checkout; run kit finish when ready for human review\n", res.Branch, res.Checkout)
+	fmt.Printf("branch: %s\ncheckout: %s\nagent: work in that checkout, not here; run kit finish there when ready for human review\n", res.Branch, res.Checkout)
 	return 0
 }
 
@@ -250,7 +253,7 @@ func runInit(args []string) int {
 			fmt.Fprintf(os.Stderr, "kit init: warning — could not reserve the ids "+
 				"already in use: %v\n", err)
 		case n > 0:
-			fmt.Printf("  reserved   %s already in use\n", plural(n, "id"))
+			fmt.Printf("  reserved   %s already in use, pushed as refs/kit/ids/<id> to the remote\n", plural(n, "id"))
 		}
 	}
 
@@ -516,15 +519,12 @@ func runHarvest(args []string) int {
 		return 2
 	}
 
-	fmt.Printf("\n  created   %s\n", repo.Rel(harvested.Path))
-	fmt.Printf("  committed %s — the work and the doc in one commit, so a reviewer\n",
-		harvested.Commit)
-	fmt.Printf("            reads what changed beside what it was for\n")
+	fmt.Printf("\n  created   %s — not committed: kit finish commits it with the submission\n", repo.Rel(harvested.Path))
+	if harvested.Commit != "" {
+		fmt.Printf("  committed the work as %q — there was no history to hold it\n", harvested.Commit)
+	}
 	if harvested.Branch != "" {
 		fmt.Printf("  branch    %s — the feature now has its own submission branch\n", harvested.Branch)
-		if harvested.Remote != "" {
-			fmt.Printf("  push with git push -u %s HEAD after the gate and submit\n", harvested.Remote)
-		}
 	}
 	if harvested.Baseline != "" {
 		fmt.Printf("  review base %s contains no product files; publish it before opening the first pull request\n", harvested.Baseline)
@@ -961,8 +961,8 @@ func printPlan(plan kit.Plan, color bool) {
 			"older — run make install; kit init . here would write the older one back",
 			"33", color))
 	case plan.ProtocolStale:
-		fmt.Println(paint("  ! AGENTS.md is older than this kit, so the protocol below it "+
-			"is superseded — run kit init . before following it", "33", color))
+		fmt.Println(paint(wrapAt("! AGENTS.md is older than this kit, so the protocol below it "+
+			"is superseded. Refresh it: "+kit.RefreshRoute, 74, "  "), "33", color))
 	}
 
 	// What this checkout already holds comes first: it is the answer to "what should

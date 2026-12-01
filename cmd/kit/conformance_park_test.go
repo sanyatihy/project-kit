@@ -134,10 +134,10 @@ func TestParkingCommitFailurePreservesDecisionForRecovery(t *testing.T) {
 func TestParkedAvailabilityChangesOnlyAfterReviewMerge(t *testing.T) {
 	t.Parallel()
 	a, b := twoAgents(t)
-	a.run("start", "--plan", "parking").ok()
-	a.run("park", "0007", "operator chose later").ok()
-	a.run("finish").ok().has("published: true", "pr_title: Plan: parking")
-	if !strings.Contains(a.read("docs/features/0007-widget.md"), "status: Parked") {
+	wa := started(a, "--plan", "parking")
+	wa.run("park", "0007", "operator chose later").ok()
+	wa.run("finish").ok().has("published: true", "pr_title: Plan: parking")
+	if !strings.Contains(wa.read("docs/features/0007-widget.md"), "status: Parked") {
 		t.Fatal("planning finish activated parked work")
 	}
 	if plan := b.plan("next", "--json"); len(plan.Ready) != 1 {
@@ -162,14 +162,14 @@ func TestParkedAvailabilityChangesOnlyAfterReviewMerge(t *testing.T) {
 	b.run("claim", "0007").fails(1).errHas("Parked")
 	b.run("start", "0007").fails(1).errHas("Parked")
 	b.run("start", "--work", "A widget").fails(2).errHas("already has a plan")
-	b.run("start", "--plan", "activation").ok()
-	b.run("activate", "0007").ok()
-	b.run("finish").ok().has("published: true", "pr_title: Plan: activation")
-	plan = b.plan("next", "--json")
+	wb := started(b, "--plan", "activation")
+	wb.run("activate", "0007").ok()
+	wb.run("finish").ok().has("published: true", "pr_title: Plan: activation")
+	plan = wb.plan("next", "--json")
 	if len(plan.Ready) != 0 || len(plan.Blocked) != 1 || !strings.Contains(plan.Blocked[0].WaitingOn, "activation") {
 		t.Fatalf("unreviewed activation offered work: %+v", plan)
 	}
-	b.run("claim", "0007").fails(2)
+	wb.run("claim", "0007").fails(2)
 	if plan := a.plan("next", "--json"); len(plan.Parked) != 1 {
 		t.Fatal("unmerged activation changed shared availability")
 	}

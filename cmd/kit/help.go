@@ -65,7 +65,8 @@ How it works:
   open a PR for human approval. After merge, update trunk and use kit start <id>.
   "needs:" orders work for agents that never speak to each other.
   Directly requested work: kit start --work "<outcome>", then implement and commit.
-  kit finish -- <gate argv> harvests if needed, validates, submits and publishes.
+  kit finish -- <gate argv> gates and publishes it with no doc; kit harvest first
+  gives it one when it carries decisions a reviewer should approve.
   The agent opens the PR with the supplied title; humans approve and merge.
   Setup belongs on the first PR over an empty trunk. Never merge your own work.
   After handoff, continue independent approved work from an updated trunk checkout.
@@ -153,9 +154,12 @@ can start only after activation merges and the trunk checkout is updated.
 	"finish": `kit finish [--json] [-- <gate argv>]
 
 Plans: validate Draft or Parked plans and untouched tasks, commit only setup/docs, audit, push.
-Work: supply an executable and arguments after --. Harvest recorded direct work
-if needed; fill the requested Problem/Design facts and commit before retrying.
-Then require complete tasks and a clean tree, run the gate, audit, submit and push.
+Work: supply an executable and arguments after --. A recorded spike nobody harvested
+is gated, audited and pushed with no doc and no id, its outcome the PR title; past 20
+commits or 20 files it warns. A feature needs complete tasks and a clean tree, except
+a harvested doc not yet committed, which the one Submit commit carries. Then gate,
+audit, submit and push. After submission, a commit that ticks a newly added Tasks box
+is resubmitted without a reopen or another commit.
 Failed checks or changed candidates stop. Retries revalidate without duplicate stamps.
 The handoff supplies pr_title from the feature title (plans: Plan: <round>); set it
 explicitly when creating the PR instead of using commit autofill. It also names
@@ -167,10 +171,11 @@ No remote: report the missing PR handoff. Add the intended remote and retry.
 	"start": `kit start <id> | --plan "<round>" | --work "<outcome>"
 
 Approved id: use the existing claim guards and enter the printed worktree.
-Plan: record intent on plan/<round>, then use kit new and write the plans.
-Direct work: record the operator's outcome on spike/<outcome>, then implement.
-Start from clean, updated trunk. New repos get a published empty main base;
-staged and unstaged files stay on the first review branch. Refuses foreign work, conflicting branches,
+Plan: plan/<round> in a worktree of its own; use kit new there and write the plans.
+Direct work: spike/<outcome> in a worktree of its own; implement and commit there.
+Both branch from the published trunk whatever this checkout's state, record intent in
+branch config, and print the checkout to enter. New repos get a published empty main
+base and start in place; staged and unstaged files stay on the first review branch. Refuses foreign work, conflicting branches,
 unreadable remotes and direct work matching an existing plan. A pending plan
 never becomes a spike to avoid approval. Retrying the same recorded start is safe.
 A won claim names the live claims already changing a file its plan names, so an
@@ -197,16 +202,18 @@ target or failed file/git operations refuse.
 
 	"harvest": `kit harvest <title...> --box "<outcome>" [--box "<outcome>"]
 
-Record human-directed exploration on a spike branch. Reserves an id, writes a Draft
-with completed boxes, names the branch after the feature and commits the whole
-working tree. Name observable outcomes with --box; history is not used to infer them.
-Fill Problem and Design; keep Log for plan changes, which may be empty.
+Give a spike a doc when it carries decisions a reviewer should approve. Reserves an
+id, writes a Draft with completed boxes and names the branch after the feature. It
+commits nothing: commit the work first, and kit finish commits the doc with the
+submission. Name observable outcomes with --box; history is not used to infer them.
+Fill Problem and Design and delete the guidance comments; Log may stay empty.
 Without --box, the refusal lists the working tree to help name outcomes.
 
 Refuses trunk, planning branches, detached HEAD and existing claims, including branch
-names citing an id (four or more digits). Use a spike branch; never bypass a pending plan's approval. With no
-commits, first creates an empty trunk review base; product files stay on the feature
-branch. Publish that base before the first PR.
+names citing an id (four or more digits), and uncommitted work. Use a spike branch;
+never bypass a pending plan's approval. With no commits, first creates an empty trunk
+review base and commits the product files under the first box. Publish that base
+before the first PR.
 
 Then run kit finish -- <gate argv>: it gates, audits, submits and pushes. Open a PR
 for human review; never merge it yourself.
@@ -351,8 +358,8 @@ or unreadable git status. If the stamp was written but its commit failed, commit
 the named file as instructed.
 
 kit finish -- <gate argv> runs the gate, audit, this and the push in one step; use it.
-Open the PR; never merge your own work. For review changes, run kit reopen, revise
-tasks, implement, then kit finish again. Submitted docs
+Open the PR; never merge your own work. For review changes, add a Tasks box per
+change, tick it in the commit that makes it, then kit finish again. Submitted docs
 on trunk are frozen; further changes need a new feature.
 
   kit submit 0007`,

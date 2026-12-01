@@ -264,6 +264,11 @@ var auditCases = []struct {
 		p.git("push", "-q", "origin", "HEAD:refs/heads/main")
 		p.git("reset", "-q", "--hard", "HEAD~1")
 	}},
+	{"retired-file", func(p *project) {
+		// What an older kit wrote beside the docs: a template copied by hand skips the
+		// reservation, and the README taught an accept step that no longer exists.
+		p.write("docs/features/TEMPLATE.md", "Copy this file to start a feature, then run kit accept.\n")
+	}},
 	{"orphan-claim", func(p *project) {
 		p.commitAll("something")
 		p.git("branch", "0099-long-gone")
@@ -844,7 +849,7 @@ func TestProtocolStaleNeverOffersToOverwriteTheNewerSide(t *testing.T) {
 	// the older side is the project's and `kit init .` is the repair.
 	behind := cleanProject(t)
 	behind.write("AGENTS.md", "# House rules\n\n## Work protocol\n\nAn older protocol.\n")
-	behind.run("audit").ok().has("protocol-stale", "run: kit init .")
+	behind.run("audit").ok().has("protocol-stale", `kit start --work "Refresh the kit protocol"`, "kit init .")
 	if plan := behind.plan("next", "--json"); plan.ProtocolAhead {
 		t.Error("a project with no protocol template of its own was called the newer side")
 	}
@@ -1683,4 +1688,13 @@ func TestAParkedPlansQuestionDoesNotAgeIntoAFinding(t *testing.T) {
 	askOn(p, "docs/features/0002-later.md", daysAgo(60), "Which provider?")
 	p.commitAll("a parked plan with an old question")
 	p.run("audit", "--offline").ok().lacks("question-stale")
+}
+
+func TestAProjectsOwnFeaturesReadmeIsNotRetired(t *testing.T) {
+	t.Parallel()
+	p := cleanProject(t)
+	p.write("docs/features/README.md", "# Features\n\nWhat this product does, one doc each.\n")
+	if codes := p.auditCodes(); slices.Contains(codes, "retired-file") {
+		t.Errorf("a README the project wrote was called retired: %v", codes)
+	}
 }

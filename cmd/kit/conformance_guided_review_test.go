@@ -58,24 +58,25 @@ func TestGuidedRoutesReduceManualGitWhileKeepingReviewStops(t *testing.T) {
 				p := a
 				switch scenario {
 				case "draft":
+					w := a
 					if guided {
-						a.run("start", "--plan", "next round").ok()
+						w = started(a, "--plan", "next round")
 					} else {
 						manual(a, "switch", "-c", "plan/next-round")
 					}
-					a.run("new", "Next outcome").ok()
-					feature(a, "0008", "next-outcome", "Next outcome", "Draft", "- [ ] Implement it")
+					w.run("new", "Next outcome").ok()
+					feature(w, "0008", "next-outcome", "Next outcome", "Draft", "- [ ] Implement it")
 					if guided {
-						a.run("finish").ok()
+						w.run("finish").ok()
 					} else {
-						commit(a, "plan")
-						a.run("audit", "--strict").ok()
-						manual(a, "push", "origin", "HEAD")
+						commit(w, "plan")
+						w.run("audit", "--strict").ok()
+						manual(w, "push", "origin", "HEAD")
 					}
-					if !hasRemoteBranch(t, a, "plan/next-round") {
+					if !hasRemoteBranch(t, w, "plan/next-round") {
 						t.Fatal("planning review candidate not published")
 					}
-					a.run("claim", "0008").fails(2)
+					w.run("claim", "0008").fails(2)
 				case "approved":
 					command := "claim"
 					if guided {
@@ -99,30 +100,32 @@ func TestGuidedRoutesReduceManualGitWhileKeepingReviewStops(t *testing.T) {
 						t.Fatal("implementation candidate not published")
 					}
 				case "direct":
+					w := a
 					if guided {
-						a.run("start", "--work", "Small change").ok()
+						w = started(a, "--work", "Small change")
 					} else {
 						manual(a, "switch", "-c", "spike/small-change")
 					}
-					a.write("small.txt", "requested change\n")
+					w.write("small.txt", "requested change\n")
+					published := "0008-small-change"
 					if guided {
-						a.run("finish", "--", "true").fails(2).errHas("fill review facts")
+						// No doc by default: the work's own commit, then finish.
+						commit(w, "Small change")
+						w.run("finish", "--", "true").ok()
+						published = "spike/small-change"
 					} else {
-						a.run("harvest", "Small change", "--box", "Small change").ok()
-					}
-					feature(a, "0008", "small-change", "Small change", "Draft", "- [x] Small change")
-					commit(a, "review facts")
-					if guided {
-						a.run("finish", "--", "true").ok()
-					} else {
+						commit(w, "Small change")
+						w.run("harvest", "Small change", "--box", "Small change").ok()
+						feature(w, "0008", "small-change", "Small change", "Draft", "- [x] Small change")
+						commit(w, "review facts")
 						if err := exec.Command("true").Run(); err != nil {
 							t.Fatal(err)
 						}
-						a.run("audit", "--strict").ok()
-						a.run("submit", "0008").ok()
-						manual(a, "push", "origin", "HEAD")
+						w.run("audit", "--strict").ok()
+						w.run("submit", "0008").ok()
+						manual(w, "push", "origin", "HEAD")
 					}
-					if !hasRemoteBranch(t, a, "0008-small-change") {
+					if !hasRemoteBranch(t, w, published) {
 						t.Fatal("direct-work review candidate not published")
 					}
 				}

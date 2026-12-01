@@ -55,9 +55,9 @@ func TestLeftoverGuidanceAndALongTaskListAreReported(t *testing.T) {
 func TestFinishRefusesAPlanWhoseProseArgues(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
-	a.run("start", "--plan", "next round").ok()
-	a.write("docs/features/0008-cache.md", longDesign("0008", "Draft"))
-	a.run("finish").fails(2).errHas("doc-long", "runs 4 sentences")
+	w := started(a, "--plan", "next round")
+	w.write("docs/features/0008-cache.md", longDesign("0008", "Draft"))
+	w.run("finish").fails(2).errHas("doc-long", "runs 4 sentences")
 }
 
 func TestASquashMergedClaimIsListedAndItsReleaseRuns(t *testing.T) {

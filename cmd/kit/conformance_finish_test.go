@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -13,33 +14,33 @@ import (
 func TestFinishPlanningPublishesDraftsAndRefusesUnrelatedChanges(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
-	a.run("start", "--plan", "next round").ok()
-	feature(a, "0008", "next", "Next capability", "Draft", "- [ ] Build next")
-	a.write("unrelated.txt", "valuable\n")
-	a.run("finish").fails(2).errHas("unrelated file")
-	a.git("add", "unrelated.txt")
-	a.git("commit", "-m", "unrelated")
+	w := started(a, "--plan", "next round")
+	feature(w, "0008", "next", "Next capability", "Draft", "- [ ] Build next")
+	w.write("unrelated.txt", "valuable\n")
+	w.run("finish").fails(2).errHas("unrelated file")
+	w.git("add", "unrelated.txt")
+	w.git("commit", "-m", "unrelated")
 	// Committing unrelated work does not make it part of an approved plan.
-	a.run("finish").fails(2).errHas("unrelated file")
-	a.git("rm", "unrelated.txt")
-	a.git("commit", "-m", "remove unrelated change")
-	result := a.run("finish", "--json").ok()
+	w.run("finish").fails(2).errHas("unrelated file")
+	w.git("rm", "unrelated.txt")
+	w.git("commit", "-m", "remove unrelated change")
+	result := w.run("finish", "--json").ok()
 	var h kit.Handoff
 	if err := json.Unmarshal([]byte(result.Stdout), &h); err != nil {
 		t.Fatal(err)
 	}
-	if !h.Published || h.Base != "main" || h.PRTitle != "Plan: next round" || h.Candidate != a.gitOut(nil, "rev-parse", "HEAD") {
+	if !h.Published || h.Base != "main" || h.PRTitle != "Plan: next round" || h.Candidate != w.gitOut(nil, "rev-parse", "HEAD") {
 		t.Fatalf("bad handoff: %+v", h)
 	}
-	if !strings.Contains(a.read("docs/features/0008-next.md"), "status: Draft") {
+	if !strings.Contains(w.read("docs/features/0008-next.md"), "status: Draft") {
 		t.Fatal("planning finish changed status")
 	}
 	head := h.Candidate
-	a.run("finish").ok().has("pr_title: Plan: next round")
-	if head != a.gitOut(nil, "rev-parse", "HEAD") {
+	w.run("finish").ok().has("pr_title: Plan: next round")
+	if head != w.gitOut(nil, "rev-parse", "HEAD") {
 		t.Fatal("planning retry duplicated commit")
 	}
-	a.run("claim", "0008").fails(2)
+	w.run("claim", "0008").fails(2)
 }
 
 func completedGuidedWork(t *testing.T) *project {
@@ -110,22 +111,29 @@ func TestFinishRefusesCandidateChangesDuringGate(t *testing.T) {
 	}
 }
 
-func TestFinishHarvestsOnceAndRequestsReviewFacts(t *testing.T) {
+func TestFinishPublishesASpikeWithNoDoc(t *testing.T) {
 	t.Parallel()
 	p := setUp(t)
 	p.run("start", "--work", "Requested small change").ok()
 	p.write("product.txt", "work\n")
-	p.run("finish", "--", "true").fails(2).errHas("fill review facts")
-	path := "docs/features/0001-requested-small-change.md"
-	if !strings.Contains(p.read(path), "- [x] Requested small change") {
-		t.Fatal("missing harvested outcome")
-	}
-	feature(p, "0001", "requested-small-change", "Requested small change", "Draft", "- [x] Requested small change")
-	p.commitAll("review facts")
+	// The work keeps its own commit, named for what it does.
+	p.run("finish", "--", "true").fails(2).errHas("commit them under a subject")
+	p.commitAll("Requested small change")
 	p.run("finish", "--", "true").ok().has("pr_title: Requested small change", "published: false", "PR review is pending")
-	if p.resolves("refs/heads/0002-requested-small-change") {
-		t.Fatal("duplicate harvest")
+	if matches, _ := filepath.Glob(p.path("docs/features/0001-*.md")); len(matches) != 0 {
+		t.Fatalf("a spike nobody harvested got a doc: %v", matches)
 	}
+}
+
+func TestFinishWarnsWhenASpikeIsPlanSized(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	w := started(a, "--work", "Big change")
+	for i := 0; i < 21; i++ {
+		w.write(fmt.Sprintf("part%02d.txt", i), "part\n")
+	}
+	w.commitAll("Big change")
+	w.run("finish", "--", "true").ok().has("published: true", "warning: this spike is plan-sized", "kit harvest")
 }
 
 func TestFinishRequiresReopenForChangesAfterSubmission(t *testing.T) {
@@ -192,9 +200,7 @@ func TestFinishPublishesTheEmptyBaseWhenRemoteIsAddedLater(t *testing.T) {
 	p := setUp(t)
 	p.run("start", "--work", "Requested change").ok()
 	p.write("product.txt", "kept\n")
-	p.run("finish", "--", "true").fails(2).errHas("fill review facts")
-	feature(p, "0001", "requested-change", "Requested change", "Draft", "- [x] Requested change")
-	p.commitAll("facts")
+	p.commitAll("Requested change")
 	p.run("finish", "--", "true").ok().has("published: false")
 	origin := p.path("../later-origin.git")
 	gitIn(t, p.Root, "init", "--bare", origin)
@@ -221,7 +227,8 @@ func TestFinishRecoversPartialHarvestWithoutAnotherID(t *testing.T) {
 	p := setUp(t)
 	p.run("start", "--work", "Small fix").ok()
 	p.write("work.txt", "valuable\n")
-	p.withGit("if [ \"$3\" = branch ] && [ \"$4\" = -m ]; then exit 9; fi", "finish", "--", "true").fails(2)
+	p.commitAll("Small fix")
+	p.withGit("if [ \"$3\" = branch ] && [ \"$4\" = -m ]; then exit 9; fi", "harvest", "Small fix", "--box", "Small fix").fails(2)
 	p.run("finish", "--", "true").fails(2).errHas("fill review facts")
 	if p.headBranch() != "0001-small-fix" {
 		t.Fatal("did not resume the first harvest")
@@ -319,5 +326,43 @@ func TestASubmittedBranchTakesInTheTrunkWithoutAReopen(t *testing.T) {
 	w.run("finish", "--", "true").ok().has("published: true")
 	if !strings.Contains(w.read("docs/features/0007-widget.md"), "status: Submitted") {
 		t.Fatal("the merge cost the submission")
+	}
+}
+
+func TestAHarvestedSubmissionCostsOneBookkeepingCommit(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	w := started(a, "--work", "Small change")
+	w.write("small.txt", "requested change\n")
+	w.commitAll("Small change")
+	w.run("harvest", "Small change", "--box", "Small change").ok().has("0008-small-change")
+	feature(w, "0008", "small-change", "Small change", "Draft", "- [x] Small change")
+	w.run("finish", "--", "true").ok().has("published: true")
+
+	// The product commit keeps its name, and the doc lands with the status in one commit.
+	if got := w.gitOut(nil, "log", "--format=%s", "main..HEAD"); got != "Submit 0008\nSmall change" {
+		t.Errorf("branch history is\n%s", got)
+	}
+	if merge := w.gitOut(nil, "config", "--get", "branch.0008-small-change.merge"); merge != "refs/heads/0008-small-change" {
+		t.Errorf("the harvested branch tracks %q, not itself", merge)
+	}
+}
+
+func TestAReviewChangeThatTicksANewBoxNeedsNoReopen(t *testing.T) {
+	t.Parallel()
+	w := completedGuidedWork(t)
+	w.run("finish", "--", "true").ok()
+	submitted := w.gitOut(nil, "rev-parse", "HEAD")
+
+	w.write("fix.txt", "review fix\n")
+	w.commitAll("Rename the flag the reviewer asked about")
+	w.run("finish", "--", "true").fails(2).errHas("add a ## Tasks box")
+
+	w.write("docs/features/0007-widget.md", strings.Replace(w.read("docs/features/0007-widget.md"),
+		"- [x] Build it", "- [x] Build it\n- [x] Rename the flag the reviewer asked about", 1))
+	w.commitAll("Rename the flag the reviewer asked about")
+	w.run("finish", "--", "true").ok().has("published: true")
+	if log := w.gitOut(nil, "log", "--format=%s", submitted+"..HEAD"); strings.Contains(log, "Reopen") || strings.Contains(log, "Submit") {
+		t.Errorf("a review round cost bookkeeping commits:\n%s", log)
 	}
 }

@@ -391,17 +391,13 @@ func TestHarvestMakesTheCommitOnARepoWithNoCommits(t *testing.T) {
 		}
 	}
 
-	// The commit is the point: the work and the doc arrive together, and the tree is
-	// clean afterwards, which is what `kit submit` refuses to run without.
-	if dirty := p.run("audit").out(); strings.Contains(dirty, "status-uncommitted") {
-		t.Errorf("harvest left the doc uncommitted:\n%s", dirty)
+	// With no history there is nowhere the work was committed, so harvest commits it under
+	// the first box. The doc stays uncommitted: finish commits it with the submission.
+	if out := strings.TrimSpace(p.gitOut(nil, "status", "--porcelain")); out != "?? docs/features/0001-shorten-urls.md" {
+		t.Errorf("harvest should leave only its doc uncommitted:\n%s", out)
 	}
-	out := p.gitOut(nil, "status", "--porcelain")
-	if strings.TrimSpace(out) != "" {
-		t.Errorf("harvest left the tree dirty:\n%s", out)
-	}
-	if log := p.gitOut(nil, "log", "--oneline"); !strings.Contains(log, "Harvest 0001") {
-		t.Errorf("no harvest commit:\n%s", log)
+	if subject := p.gitOut(nil, "log", "-1", "--format=%s"); subject != "a long URL comes back short" {
+		t.Errorf("the work was committed as %q, not under its first box", subject)
 	}
 	if files := p.gitOut(nil, "show", "--name-only", "--format=", "HEAD"); !strings.Contains(files, "thing.py") {
 		t.Errorf("the commit does not carry the work:\n%s", files)

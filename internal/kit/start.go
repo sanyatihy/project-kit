@@ -6,7 +6,8 @@ import (
 	"strings"
 )
 
-// Intent is stored in an empty git commit, not a second workflow database.
+// Intent is what a start recorded: the mode, the operator's outcome and the commit the work
+// began from. It lives in the branch's git config, so it costs the branch no commit.
 type Intent struct {
 	Mode    string `json:"mode"`
 	Outcome string `json:"outcome"`
@@ -39,9 +40,6 @@ func Start(r *Repo, mode, outcome string) (*Started, error) {
 		}
 		return nil, fmt.Errorf("%s already exists without this recorded intent; preserve it and choose a different round", branch)
 	}
-	if r.HeldClaim() != "" || strings.HasPrefix(r.HeadBranch(), "plan/") || (r.HasHistory() && !r.isTrunk(r.HeadBranch())) {
-		return nil, fmt.Errorf("start from an updated trunk checkout; this checkout already has work on %s", r.HeadBranch())
-	}
 	if r.FeaturesDir == "" {
 		return nil, fmt.Errorf("run kit init before starting work")
 	}
@@ -51,6 +49,14 @@ func Start(r *Repo, mode, outcome string) (*Started, error) {
 				return nil, fmt.Errorf("%s already has a plan; use kit start %s after its planning review merges", f.Name(), f.ID)
 			}
 		}
+	}
+	// An empty repository's first PR carries the setup files from the checkout they were
+	// written in, so only that start happens in place.
+	if r.HasHistory() && !r.isReviewBase("HEAD") {
+		return r.startWorktree(branch, mode, outcome)
+	}
+	if branch := r.HeadBranch(); branch != "" && !r.isTrunk(branch) {
+		return nil, fmt.Errorf("start from the trunk checkout; this one is on %s", branch)
 	}
 	initial, err := r.ensureReviewBase()
 	if err != nil {
@@ -84,17 +90,10 @@ func Start(r *Repo, mode, outcome string) (*Started, error) {
 		}
 	}
 	base := strings.TrimSpace(r.git("rev-parse", "HEAD"))
-	recorded, err := json.Marshal(Intent{mode, outcome, base})
-	if err != nil {
+	if err := r.recordIntent(branch, Intent{mode, outcome, base}); err != nil {
 		return nil, err
 	}
-	tree := strings.TrimSpace(r.git("rev-parse", "HEAD^{tree}"))
-	commit, err := r.gitRun("commit-tree", tree, "-p", base, "-m", "Start "+mode+": "+outcome+"\n\n"+intentPrefix+string(recorded))
-	if err != nil {
-		return nil, err
-	}
-	// Create the branch and its intent atomically. A crash cannot leave an unrecorded branch.
-	if _, err := r.gitRun("update-ref", "refs/heads/"+branch, strings.TrimSpace(commit), ""); err != nil {
+	if _, err := r.gitRun("update-ref", "refs/heads/"+branch, base, ""); err != nil {
 		return nil, err
 	}
 	if _, err := r.gitRun("switch", branch); err != nil {
@@ -103,25 +102,124 @@ func Start(r *Repo, mode, outcome string) (*Started, error) {
 	return &Started{branch, r.Root}, nil
 }
 
-// WorkIntent reads only first-parent history so a merged unrelated spike cannot
-// supply this branch's outcome. A later start replaces earlier intent.
+// startWorktree gives planning and direct work a worktree of their own, branched from the
+// published trunk, the way a claim gets one. The invoking checkout is never moved, so it
+// may be stale, detached or busy with other work: three projects had built sibling
+// checkouts by hand because this used to switch the shared one.
+func (r *Repo) startWorktree(branch, mode, outcome string) (*Started, error) {
+	path := r.WorktreePath(branch)
+	if r.hasRef("refs/heads/" + branch) {
+		intent, err := r.intentOn("refs/heads/" + branch)
+		if err != nil {
+			return nil, err
+		}
+		if intent == nil || intent.Mode != mode || intent.Outcome != outcome {
+			return nil, fmt.Errorf("%s already exists without this recorded intent; preserve it and choose a different outcome", branch)
+		}
+		if held := r.worktreeFor(branch); held != "" {
+			return &Started{branch, held}, nil
+		}
+		if _, err := r.addWorktree(branch, path); err != nil {
+			return nil, err
+		}
+		return &Started{branch, path}, nil
+	}
+	if heads, ok := r.remoteHeads(); !ok && len(r.remotes()) > 0 {
+		return nil, fmt.Errorf("remote branches are unreadable; reconnect before starting")
+	} else {
+		for _, head := range heads {
+			if r.branchName(head) == branch {
+				return nil, fmt.Errorf("%s already exists remotely; preserve it", branch)
+			}
+		}
+	}
+	base, err := r.publishedTrunk()
+	if err != nil {
+		return nil, err
+	}
+	if err := r.recordIntent(branch, Intent{mode, outcome, base}); err != nil {
+		return nil, err
+	}
+	if _, err := r.gitRun("update-ref", "refs/heads/"+branch, base, ""); err != nil {
+		return nil, err
+	}
+	_, _ = r.excludeWorktrees()
+	if _, err := r.addWorktree(branch, path); err != nil {
+		return nil, fmt.Errorf("intent saved on %s; creating its worktree failed — retry kit start: %w", branch, err)
+	}
+	return &Started{branch, path}, nil
+}
+
+// publishedTrunk is the commit new work branches from: the remote's advertised trunk,
+// fetched when this clone lacks it, or the local trunk where there is no remote.
+func (r *Repo) publishedTrunk() (string, error) {
+	ref := r.integrationRef()
+	if ref == "" {
+		return "", fmt.Errorf("cannot read the published trunk — run git fetch, then retry")
+	}
+	if _, err := r.gitRun("cat-file", "-e", ref+"^{commit}"); err != nil {
+		remote, _ := pickRemote(r)
+		if remote == "" {
+			return "", err
+		}
+		if _, err := r.gitRun("fetch", "--quiet", remote, r.Trunk()); err != nil {
+			return "", fmt.Errorf("the published trunk could not be fetched: %w", err)
+		}
+	}
+	return strings.TrimSpace(r.git("rev-parse", ref+"^{commit}")), nil
+}
+
+// intentKey is the branch config entry holding a start's intent. Git moves it with a
+// renamed branch and removes it with a deleted one.
+func intentKey(branch string) string { return "branch." + branch + ".kitIntent" }
+
+// recordIntent writes the intent before the branch exists, so a crash between the two
+// leaves config for a branch nobody has, never a branch with no intent.
+func (r *Repo) recordIntent(branch string, intent Intent) error {
+	recorded, err := json.Marshal(intent)
+	if err != nil {
+		return err
+	}
+	_, err = r.gitRun("config", intentKey(branch), string(recorded))
+	return err
+}
+
+// WorkIntent is the intent of the branch this checkout is on.
 func (r *Repo) WorkIntent() (*Intent, error) { return r.intentOn("HEAD") }
 
+// intentOn reads a branch's recorded intent: its config, or for a branch started before
+// intent moved there, the newest Kit-Intent commit on its first-parent history, so a
+// merged unrelated spike cannot supply this branch's outcome.
 func (r *Repo) intentOn(ref string) (*Intent, error) {
+	branch := strings.TrimPrefix(ref, "refs/heads/")
+	if ref == "HEAD" {
+		branch = r.HeadBranch()
+	}
+	if raw := strings.TrimSpace(r.git("config", "--get", intentKey(branch))); branch != "" && raw != "" {
+		return parseIntent(raw)
+	}
+	return r.intentInHistory(ref)
+}
+
+func parseIntent(raw string) (*Intent, error) {
+	var intent Intent
+	if err := json.Unmarshal([]byte(raw), &intent); err != nil {
+		return nil, fmt.Errorf("recorded work intent is unreadable: %w", err)
+	}
+	if intent.Mode != "plan" && intent.Mode != "work" {
+		return nil, fmt.Errorf("recorded work mode is invalid")
+	}
+	return &intent, nil
+}
+
+func (r *Repo) intentInHistory(ref string) (*Intent, error) {
 	text, err := r.gitRun("log", "--first-parent", "--format=%B%x00", "--grep=^"+intentPrefix, "-1", ref)
 	if err != nil {
 		return nil, err
 	}
 	for _, line := range strings.Split(text, "\n") {
 		if raw, ok := strings.CutPrefix(line, intentPrefix); ok {
-			var intent Intent
-			if err := json.Unmarshal([]byte(raw), &intent); err != nil {
-				return nil, fmt.Errorf("recorded work intent is unreadable: %w", err)
-			}
-			if intent.Mode != "plan" && intent.Mode != "work" {
-				return nil, fmt.Errorf("recorded work mode is invalid")
-			}
-			return &intent, nil
+			return parseIntent(raw)
 		}
 	}
 	return nil, nil
@@ -196,18 +294,12 @@ func (r *Repo) isReviewBase(ref string) bool {
 }
 
 func (r *Repo) resumeStart(branch, mode, outcome string) (*Started, error) {
-	ref := "refs/heads/" + branch
-	intent, err := r.intentOn(ref)
+	intent, err := r.intentOn("refs/heads/" + branch)
 	if err != nil {
 		return nil, err
 	}
-	base := strings.TrimSpace(r.git("rev-parse", "HEAD"))
-	parents := strings.Fields(r.git("rev-list", "--parents", "-n", "1", ref))
-	if intent == nil || intent.Mode != mode || intent.Outcome != outcome || intent.Base != base || len(parents) != 2 || parents[1] != base || r.worktreeFor(branch) != "" {
+	if intent == nil || intent.Mode != mode || intent.Outcome != outcome || r.worktreeFor(branch) != "" {
 		return nil, fmt.Errorf("%s already exists with other work or a checkout; preserve it and choose another outcome", branch)
-	}
-	if _, err := r.gitRun("diff", "--quiet", base, ref, "--"); err != nil {
-		return nil, fmt.Errorf("%s carries work beyond its start intent; preserve it", branch)
 	}
 	if _, err := r.gitRun("switch", branch); err != nil {
 		return nil, err

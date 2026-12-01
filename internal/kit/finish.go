@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,6 +23,8 @@ type Handoff struct {
 	// GateSkipped names the commit a passing gate ran on, when only the feature doc's
 	// prose changed since it.
 	GateSkipped string `json:"gate_skipped,omitempty"`
+	// Warning is advice that refuses nothing, such as a spike that has grown plan-sized.
+	Warning string `json:"warning,omitempty"`
 }
 
 // Finish binds gates and review publication to the candidate actually checked.
@@ -49,6 +52,9 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 		id, err = finishHarvest(r, intent, today)
 		if err != nil {
 			return nil, err
+		}
+		if id == "" {
+			return finishSpike(r, intent, gate, runGate, protocol, today)
 		}
 		r, err = Open(r.Root)
 		if err != nil {
@@ -83,7 +89,10 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 	if needs := r.UnmetNeeds(f); len(needs) > 0 {
 		return nil, fmt.Errorf("%s still needs integrated prerequisites: %s", id, strings.Join(needs, ", "))
 	}
-	if err := cleanCandidate(r); err != nil {
+	// A harvested doc is written, not committed: it lands with the status in the one
+	// Submit commit, so recording the work costs one bookkeeping commit.
+	newDoc := r.uncommittedNewDoc(f.Rel)
+	if err := cleanCandidate(r, newDoc); err != nil {
 		return nil, err
 	}
 	if IsSubmitted(f.Status) {
@@ -91,10 +100,12 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 		if err != nil {
 			return nil, err
 		}
-		// Merging the trunk in changes no plan, so it needs no reopen: the gate runs again
-		// below and the status stays. Anything else after the stamp is a revision.
-		if stamp = strings.TrimSpace(stamp); stamp != strings.TrimSpace(r.git("rev-parse", "HEAD")) && !r.onlyTrunkMergesSince(stamp) {
-			return nil, fmt.Errorf("changes follow submission; run kit reopen %s before revising and finishing again", id)
+		// Merging the trunk in changes no plan, and a review change that ticks a box added
+		// since the stamp records itself: neither needs a reopen, and the gate runs again
+		// below. Anything else after the stamp is a revision of the plan.
+		if stamp = strings.TrimSpace(stamp); stamp != strings.TrimSpace(r.git("rev-parse", "HEAD")) &&
+			!r.onlyTrunkMergesSince(stamp) && !r.tickedNewBoxSince(stamp, f) {
+			return nil, fmt.Errorf("changes follow submission; add a ## Tasks box naming the review change and tick it in the commit that makes it, or run kit reopen %s to revise the plan", id)
 		}
 	}
 	candidate := strings.TrimSpace(r.git("rev-parse", "HEAD"))
@@ -116,7 +127,7 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 	if r.HeadBranch() != branch || strings.TrimSpace(r.git("rev-parse", "HEAD")) != candidate {
 		return nil, fmt.Errorf("gate changed the candidate or branch; review and commit the changes, then rerun kit finish")
 	}
-	if err := cleanCandidate(r); err != nil {
+	if err := cleanCandidate(r, newDoc); err != nil {
 		return nil, fmt.Errorf("gate changed the working tree: %w", err)
 	}
 	if err := finishAudit(r, protocol, today, f.Rel, f.Rel); err != nil {
@@ -129,7 +140,7 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 	if fresh.HeadBranch() != branch || strings.TrimSpace(fresh.git("rev-parse", "HEAD")) != candidate {
 		return nil, fmt.Errorf("candidate changed during audit; rerun finish before submission")
 	}
-	if err := cleanCandidate(fresh); err != nil {
+	if err := cleanCandidate(fresh, newDoc); err != nil {
 		return nil, err
 	}
 	r = fresh
@@ -138,7 +149,7 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 		if gated == "" {
 			gated = candidate
 		}
-		if _, err := submit(templates, r, id, today, gated); err != nil {
+		if _, err := submit(templates, r, id, today, gated, newDoc); err != nil {
 			return nil, err
 		}
 		r, err = Open(r.Root)
@@ -146,7 +157,7 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 			return nil, err
 		}
 		stamped := r.FeatureByID(id)
-		if stamped == nil || stamped.Status != StatusSubmitted || stamped.Submitted.UTC().Format(DateLayout) != today.UTC().Format(DateLayout) || !r.onlySubmissionStamp(candidate, f.Rel) {
+		if stamped == nil || stamped.Status != StatusSubmitted || stamped.Submitted.UTC().Format(DateLayout) != today.UTC().Format(DateLayout) || !r.onlySubmissionStamp(candidate, f.Rel, newDoc != "") {
 			return nil, fmt.Errorf("submission changed the validated candidate; preserve its commits, run kit reopen %s, then rerun finish", id)
 		}
 	}
@@ -167,11 +178,13 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 	return h, nil
 }
 
-func cleanCandidate(r *Repo) error {
+// cleanCandidate refuses uncommitted files, except a harvested doc the Submit will carry.
+func cleanCandidate(r *Repo, pendingDoc ...string) error {
 	files, err := r.DirtyFiles()
 	if err != nil {
 		return err
 	}
+	files = slices.DeleteFunc(files, func(f string) bool { return slices.Contains(pendingDoc, f) && f != "" })
 	if len(files) > 0 {
 		return fmt.Errorf("uncommitted files remain: %s; commit them before finishing", strings.Join(files, ", "))
 	}
@@ -359,7 +372,53 @@ func publishHandoff(r *Repo, title string) (*Handoff, error) {
 	return h, nil
 }
 
-// finishHarvest reuses a doc written before an interrupted branch rename or commit.
+// Plan-sized is where a spike stops being a small change: above this many commits or
+// changed files, finish names the planning route.
+const planSized = 20
+
+// finishSpike publishes recorded direct work with no doc and no id. The outcome recorded
+// at start is the pull request's title, and the pull request is the record. A spike that
+// carries decisions worth approving is harvested first, by asking for it.
+func finishSpike(r *Repo, intent *Intent, gate []string, runGate func([]string) error, protocol string, today time.Time) (*Handoff, error) {
+	if files, err := r.DirtyFiles(); err != nil {
+		return nil, err
+	} else if len(files) > 0 {
+		return nil, fmt.Errorf("uncommitted files remain: %s; commit them under a subject naming what they do, then retry kit finish", strings.Join(files, ", "))
+	}
+	changed := gitPaths(r.git("diff", "--name-only", "-z", intent.Base, "HEAD"))
+	if len(changed) == 0 {
+		return nil, fmt.Errorf("the spike changes nothing yet; commit the work, then retry kit finish")
+	}
+	candidate := strings.TrimSpace(r.git("rev-parse", "HEAD"))
+	if err := runGate(gate); err != nil {
+		return nil, fmt.Errorf("gate failed; nothing was pushed: %w\nfix the failure, commit, and run kit finish -- <gate argv> again", err)
+	}
+	r, err := Open(r.Root)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(r.git("rev-parse", "HEAD")) != candidate {
+		return nil, fmt.Errorf("gate changed the candidate; review and commit the changes, then rerun kit finish")
+	}
+	if err := cleanCandidate(r); err != nil {
+		return nil, fmt.Errorf("gate changed the working tree: %w", err)
+	}
+	if err := finishAudit(r, protocol, today, ""); err != nil {
+		return nil, err
+	}
+	h, err := publishHandoff(r, intent.Outcome)
+	if err != nil {
+		return nil, err
+	}
+	commits, _ := strconv.Atoi(strings.TrimSpace(r.git("rev-list", "--count", "--invert-grep", "--grep=^"+intentPrefix, intent.Base+"..HEAD")))
+	if commits > planSized || len(changed) > planSized {
+		h.Warning = fmt.Sprintf("this spike is plan-sized (%d commits, %d files). If it carries decisions a reviewer should approve, give it a doc with kit harvest, or plan it with kit start --plan", commits, len(changed))
+	}
+	return h, nil
+}
+
+// finishHarvest reuses a doc written before an interrupted branch rename or commit, and
+// answers "" when there is none.
 func finishHarvest(r *Repo, intent *Intent, today time.Time) (string, error) {
 	baseline := r.statusesOn(intent.Base)
 	if baseline == nil {
@@ -376,11 +435,7 @@ func finishHarvest(r *Repo, intent *Intent, today time.Time) (string, error) {
 		pending = f
 	}
 	if pending == nil {
-		res, err := Harvest(r, intent.Outcome, []string{intent.Outcome}, today)
-		if err != nil {
-			return "", err
-		}
-		return res.ID, nil
+		return "", nil // nobody asked for a doc: the spike is published as it is
 	}
 	if _, err := r.WriteTarget(pending.ID); err != nil {
 		return "", err
@@ -394,19 +449,14 @@ func finishHarvest(r *Repo, intent *Intent, today time.Time) (string, error) {
 	if _, err := r.gitRun("branch", "-m", pending.Branch()); err != nil {
 		return "", err
 	}
-	if files, err := r.DirtyFiles(); err != nil {
-		return "", err
-	} else if len(files) > 0 {
-		if err := r.commitAll("Harvest " + pending.ID); err != nil {
-			return "", fmt.Errorf("harvest files preserved; commit them and retry finish: %w", err)
-		}
-	}
+	remote, _ := pickRemote(r)
+	r.trackOwnBranch(pending.Branch(), remote)
 	return pending.ID, nil
 }
 
 // Submission may change only its lifecycle fields; hooks cannot smuggle new work
 // between a passed gate and publication, even by amending the stamping commit.
-func (r *Repo) onlySubmissionStamp(candidate, path string) bool {
+func (r *Repo) onlySubmissionStamp(candidate, path string, newDoc bool) bool {
 	parent, err := r.gitRun("rev-parse", "HEAD^")
 	if err != nil || strings.TrimSpace(parent) != candidate {
 		return false
@@ -418,6 +468,9 @@ func (r *Repo) onlySubmissionStamp(candidate, path string) bool {
 	paths := gitPaths(changed)
 	if len(paths) != 1 || paths[0] != path {
 		return false
+	}
+	if newDoc {
+		return true // the whole doc is new in this commit, and nothing else changed
 	}
 	before, err := r.gitRun("show", candidate+":"+path)
 	if err != nil {
@@ -520,4 +573,33 @@ func (r *Repo) onlyTrunkMergesSince(since string) bool {
 		}
 	}
 	return true
+}
+
+// uncommittedNewDoc is path when the feature doc exists only in the working tree, written
+// by harvest and filled by the agent; "" otherwise.
+func (r *Repo) uncommittedNewDoc(path string) string {
+	if _, err := r.gitRun("cat-file", "-e", "HEAD:"+path); err == nil {
+		return ""
+	}
+	return path
+}
+
+// tickedNewBoxSince reports a ticked ## Tasks box the doc did not have at since: a review
+// change recorded where the plan says what was done.
+func (r *Repo) tickedNewBoxSince(since string, f *Feature) bool {
+	then, err := r.gitRun("show", since+":"+f.Rel)
+	if err != nil {
+		return false
+	}
+	_, body := ParseFrontmatter(Normalise(then))
+	before := map[string]bool{}
+	for _, line := range strings.Split(ParseSections(body)["Tasks"], "\n") {
+		before[strings.TrimSpace(line)] = true
+	}
+	for _, line := range strings.Split(f.Section("Tasks"), "\n") {
+		if tickedRe.MatchString(line) && !before[strings.TrimSpace(line)] {
+			return true
+		}
+	}
+	return false
 }

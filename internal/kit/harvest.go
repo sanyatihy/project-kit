@@ -56,17 +56,16 @@ needs:
 
 ## Log
 
-<!-- What the doing taught that a plan would not have predicted: a premise falsified, an
-     approach abandoned, a measurement that changed the shape. -->
+<!-- Changes to the plan only: a box rewritten, a premise falsified, a decision reversed.
+     Delete this comment before finishing. -->
 `
 
-// Harvest gives finished work a doc and a commit.
+// Harvest gives finished work a doc and a branch named for it.
 //
-// It does not read history. A session that explored leaves a working tree rather than a
-// log — the project that prompted this had 2,090 lines and no commits at all — so harvest
-// takes the id, writes the doc, and commits the tree together with it. That single commit
-// is where the work becomes reviewable, and it is what makes `submit`'s clean-tree gate
-// reachable from a spike.
+// The doc is written and not committed: `finish` commits it with the status in one Submit,
+// so recording work costs one bookkeeping commit. The work itself keeps the commits that
+// name what it does. Only a repository with no history, where there was nowhere to
+// commit, gets its work committed here, under the first box.
 func Harvest(r *Repo, title string, boxes []string, today time.Time) (*Harvested, error) {
 	if strings.TrimSpace(title) == "" {
 		return nil, fmt.Errorf("a title is required")
@@ -118,6 +117,13 @@ func Harvest(r *Repo, title string, boxes []string, today time.Time) (*Harvested
 		return nil, fmt.Errorf("name what this work delivered: --box \"<outcome>\", once per box\n"+
 			"the working tree holds %s", describeFiles(files))
 	}
+	// Product work keeps its own commits, named for what they do; harvest writes only the
+	// doc. A repository with no history has nowhere to commit yet, so there harvest makes
+	// the first commit itself, under the first box.
+	if established && len(files) > 0 {
+		return nil, fmt.Errorf("commit the work first, under a subject naming what it does — "+
+			"harvest writes only the doc\nuncommitted: %s", describeFiles(files))
+	}
 
 	remote, err := pickRemote(r)
 	if err != nil {
@@ -154,8 +160,7 @@ func Harvest(r *Repo, title string, boxes []string, today time.Time) (*Harvested
 		return nil, err
 	}
 
-	res := &Harvested{Path: path, ID: id, Remote: remote, Files: files,
-		Commit: "Harvest " + id}
+	res := &Harvested{Path: path, ID: id, Remote: remote, Files: files}
 	res.Branch = id + "-" + slug
 	if !established {
 		if err := r.harvestBaseline(branch); err != nil {
@@ -165,17 +170,21 @@ func Harvest(r *Repo, title string, boxes []string, today time.Time) (*Harvested
 		if _, err := r.gitRun("switch", "-c", res.Branch); err != nil {
 			return nil, fmt.Errorf("the empty base is on %s; creating %s failed: %w", branch, res.Branch, err)
 		}
+		if len(files) > 0 {
+			product := make([]string, 0, len(files))
+			for _, f := range files {
+				product = append(product, filepath.Join(r.Root, f))
+			}
+			res.Commit = strings.TrimSpace(boxes[0])
+			if err := r.commitPaths(res.Commit, product...); err != nil {
+				return nil, fmt.Errorf("%s is written, and committing the work failed:\n%v\n"+
+					"commit the work yourself under a subject naming what it does", r.Rel(path), err)
+			}
+		}
 	} else if _, err := r.gitRun("branch", "-m", res.Branch); err != nil {
 		return nil, fmt.Errorf("%s is written; naming its submission branch failed: %w", r.Rel(path), err)
 	}
-	if err := r.commitAll(res.Commit); err != nil {
-		// The doc is written by here, so the error says where it is rather than leaving
-		// the operator to find an uncommitted file they did not create.
-		return nil, fmt.Errorf("%s is written, and committing the work with it failed:\n%v\n"+
-			"commit the tree yourself — the harvest is the doc and the commit together",
-			r.Rel(path), err)
-	}
-
+	r.trackOwnBranch(res.Branch, remote)
 	return res, nil
 }
 
@@ -283,4 +292,16 @@ func describeFiles(files []string) string {
 			len(files), strings.Join(files[:3], ", "))
 	}
 	return strings.Join(files, ", ")
+}
+
+// trackOwnBranch points a renamed branch's upstream at its own name on the remote. A
+// rename keeps the old upstream — usually the trunk — so a bare pull merged the trunk in.
+// Config rather than --set-upstream-to, which refuses a remote branch not pushed yet.
+func (r *Repo) trackOwnBranch(branch, remote string) {
+	if remote == "" {
+		_, _ = r.gitRun("branch", "--unset-upstream", branch)
+		return
+	}
+	_, _ = r.gitRun("config", "branch."+branch+".remote", remote)
+	_, _ = r.gitRun("config", "branch."+branch+".merge", "refs/heads/"+branch)
 }
