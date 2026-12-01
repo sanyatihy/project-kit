@@ -45,7 +45,7 @@ enforce an audit like that.
   board. A dependent's blocker reads "needs N submitted".
 - **Ids are retired, never deleted.** `kit drop <id> --reservation "<why>"` rewrites the ref's
   commit to record the reason, the title and the date, and `orphan-reservation` skips it.
-  - No horizon when no branch holds a doc with that id.
+  - No horizon: retiring frees no number, so a draft in flight elsewhere keeps its id.
   - An empty reason is refused.
   - Dropping a doc that lives only on its unmerged branch retires its id.
   - `kit release` on a `plan/*` branch retires the round's unheld ids.
@@ -76,10 +76,11 @@ Files: `internal/kit/audit.go`, `internal/kit/handoff.go`, `internal/kit/next.go
 
 - [x] A behind checkout gets one line in next and audit, frozen-doc reports only this checkout's edits, and every printed command parses against its flags
 - [x] A Draft may merge as a checkpoint and keep its claim, and stalled and the board read checkpoints and pauses as live
-- [ ] A reserved id is retired with its reason instead of deleted, including through drop on an unmerged doc and release of a planning branch
+- [x] A reserved id is retired with its reason instead of deleted, including through drop on an unmerged doc and release of a planning branch
 - [ ] Plan prose is judged when it is published, and next lists retained merged claims
 - [ ] Generated CI runs the pinned kit audit --strict, and TECH, help, the protocol and BACKLOG match
 
 ## Log
 
 - 2026-12-01 — folded 0090 (checkpoints), 0091 (reservations) and 0095's CI half in: one outcome, a board and audit that agents believe.
+- 2026-12-01 — the retirement horizon is gone, not narrowed: a retired ref is never handed out again, so the duplicate-id risk the horizon guarded against cannot arise.

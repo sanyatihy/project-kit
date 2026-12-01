@@ -62,7 +62,13 @@ type Reservation struct {
 	ID    string
 	Title string    // "" for one made before a reservation recorded anything
 	When  time.Time // zero for the same reason
+	// Retired is why the id was dropped without a doc. A retired reservation stays on the
+	// remote, so the number is never handed out again and the record keeps its title.
+	Retired string
 }
+
+// retiredTrailer marks a reservation whose id was dropped; the reason follows it.
+const retiredTrailer = "Dropped: "
 
 // Reservations lists every id the remote has handed out, and whether that list came from
 // the remote rather than from a past fetch.
@@ -114,12 +120,12 @@ func (r *Repo) fetchReservationsFrom(remote string) bool {
 // reservation made before they recorded anything, and every one BackfillIDs writes —
 // carries no date and no subject, and answers the zero value for both.
 func (r *Repo) readReservations() []Reservation {
-	const sep = "\x1f"
-	format := "%(refname)" + sep + "%(committerdate:unix)" + sep + "%(contents:subject)" + sep + "%(objectname)"
+	const sep, end = "\x1f", "\x1e"
+	format := "%(refname)" + sep + "%(committerdate:unix)" + sep + "%(contents:subject)" + sep + "%(objectname)" + sep + "%(contents:body)" + end
 	var out []Reservation
-	for _, line := range strings.Split(r.git("for-each-ref", "--format="+format, idRef("")), "\n") {
-		fields := strings.Split(strings.TrimSpace(line), sep)
-		if len(fields) != 4 {
+	for _, record := range strings.Split(r.git("for-each-ref", "--format="+format, idRef("")), end) {
+		fields := strings.Split(strings.TrimSpace(record), sep)
+		if len(fields) != 5 {
 			continue
 		}
 		id := strings.TrimPrefix(fields[0], idRef(""))
@@ -130,6 +136,11 @@ func (r *Repo) readReservations() []Reservation {
 			Title: strings.TrimSpace(strings.TrimPrefix(fields[2], id+" "))}
 		if secs, err := strconv.ParseInt(fields[1], 10, 64); err == nil && secs > 0 {
 			held.When = time.Unix(secs, 0).UTC()
+		}
+		for _, line := range strings.Split(fields[4], "\n") {
+			if why, ok := strings.CutPrefix(strings.TrimSpace(line), retiredTrailer); ok {
+				held.Retired = strings.TrimSpace(why)
+			}
 		}
 		out = append(out, held)
 	}

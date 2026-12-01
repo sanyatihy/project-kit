@@ -839,6 +839,9 @@ func orphanReservations(s *repoState) []Finding {
 	}
 	var out []Finding
 	for _, held := range reservations {
+		if held.Retired != "" {
+			continue
+		}
 		if onDisk[held.ID] {
 			continue
 		}
