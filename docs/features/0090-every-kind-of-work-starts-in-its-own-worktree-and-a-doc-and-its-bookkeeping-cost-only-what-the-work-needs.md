@@ -33,7 +33,6 @@ The operator decided that a no-doc route belongs in the kit.
   shared checkout.
 - **No doc by default.** `kit finish -- <gate>` on an unharvested spike runs the gate and
   pushes it. Its outcome is the PR title. No id is reserved and no doc is written.
-  - The board shows the spike as awaiting review.
   - Answering a plan's question and editing a pending plan take this route, but building a
     plan still needs `kit start <id>`.
   - `finish` warns above twenty commits or twenty files and names `kit harvest`.
@@ -66,7 +65,7 @@ Files: `internal/kit/start.go`, `internal/kit/claim.go`, `internal/kit/harvest.g
 ## Tasks
 
 - [x] kit start --work and --plan create a worktree from the published trunk from any checkout state, and refusals name what they found
-- [ ] kit finish publishes an unharvested spike with no doc, shows it awaiting review, and warns when it is plan-sized
+- [ ] kit finish publishes an unharvested spike with no doc, and warns when it is plan-sized
 - [ ] A submission costs one bookkeeping commit, product work keeps its own commits, and a review round needs no reopen
 - [ ] Kit upgrades and retired kit files travel through the no-doc route
 - [ ] The protocol names one route per step, and TECH and help match
@@ -74,3 +73,4 @@ Files: `internal/kit/start.go`, `internal/kit/claim.go`, `internal/kit/harvest.g
 ## Log
 
 - 2026-12-01 — folded 0092 (worktrees), 0093 (no-doc route), 0094 (bookkeeping) and 0095's upgrade half in: they redefine the same start → finish path and could not be reviewed apart.
+- 2026-12-01 — the board does not list pushed spikes: with no doc, a squash-merged spike is indistinguishable from an unmerged one, so it would sit as awaiting review for ever. Its pull request is the record.
