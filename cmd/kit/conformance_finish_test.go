@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -110,22 +111,29 @@ func TestFinishRefusesCandidateChangesDuringGate(t *testing.T) {
 	}
 }
 
-func TestFinishHarvestsOnceAndRequestsReviewFacts(t *testing.T) {
+func TestFinishPublishesASpikeWithNoDoc(t *testing.T) {
 	t.Parallel()
 	p := setUp(t)
 	p.run("start", "--work", "Requested small change").ok()
 	p.write("product.txt", "work\n")
-	p.run("finish", "--", "true").fails(2).errHas("fill review facts")
-	path := "docs/features/0001-requested-small-change.md"
-	if !strings.Contains(p.read(path), "- [x] Requested small change") {
-		t.Fatal("missing harvested outcome")
-	}
-	feature(p, "0001", "requested-small-change", "Requested small change", "Draft", "- [x] Requested small change")
-	p.commitAll("review facts")
+	// The work keeps its own commit, named for what it does.
+	p.run("finish", "--", "true").fails(2).errHas("commit them under a subject")
+	p.commitAll("Requested small change")
 	p.run("finish", "--", "true").ok().has("pr_title: Requested small change", "published: false", "PR review is pending")
-	if p.resolves("refs/heads/0002-requested-small-change") {
-		t.Fatal("duplicate harvest")
+	if matches, _ := filepath.Glob(p.path("docs/features/0001-*.md")); len(matches) != 0 {
+		t.Fatalf("a spike nobody harvested got a doc: %v", matches)
 	}
+}
+
+func TestFinishWarnsWhenASpikeIsPlanSized(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	w := started(a, "--work", "Big change")
+	for i := 0; i < 21; i++ {
+		w.write(fmt.Sprintf("part%02d.txt", i), "part\n")
+	}
+	w.commitAll("Big change")
+	w.run("finish", "--", "true").ok().has("published: true", "warning: this spike is plan-sized", "kit harvest")
 }
 
 func TestFinishRequiresReopenForChangesAfterSubmission(t *testing.T) {
@@ -192,9 +200,7 @@ func TestFinishPublishesTheEmptyBaseWhenRemoteIsAddedLater(t *testing.T) {
 	p := setUp(t)
 	p.run("start", "--work", "Requested change").ok()
 	p.write("product.txt", "kept\n")
-	p.run("finish", "--", "true").fails(2).errHas("fill review facts")
-	feature(p, "0001", "requested-change", "Requested change", "Draft", "- [x] Requested change")
-	p.commitAll("facts")
+	p.commitAll("Requested change")
 	p.run("finish", "--", "true").ok().has("published: false")
 	origin := p.path("../later-origin.git")
 	gitIn(t, p.Root, "init", "--bare", origin)
@@ -221,7 +227,7 @@ func TestFinishRecoversPartialHarvestWithoutAnotherID(t *testing.T) {
 	p := setUp(t)
 	p.run("start", "--work", "Small fix").ok()
 	p.write("work.txt", "valuable\n")
-	p.withGit("if [ \"$3\" = branch ] && [ \"$4\" = -m ]; then exit 9; fi", "finish", "--", "true").fails(2)
+	p.withGit("if [ \"$3\" = branch ] && [ \"$4\" = -m ]; then exit 9; fi", "harvest", "Small fix", "--box", "Small fix").fails(2)
 	p.run("finish", "--", "true").fails(2).errHas("fill review facts")
 	if p.headBranch() != "0001-small-fix" {
 		t.Fatal("did not resume the first harvest")

@@ -107,16 +107,16 @@ func TestGuidedRoutesReduceManualGitWhileKeepingReviewStops(t *testing.T) {
 						manual(a, "switch", "-c", "spike/small-change")
 					}
 					w.write("small.txt", "requested change\n")
+					published := "0008-small-change"
 					if guided {
-						w.run("finish", "--", "true").fails(2).errHas("fill review facts")
+						// No doc by default: the work's own commit, then finish.
+						commit(w, "Small change")
+						w.run("finish", "--", "true").ok()
+						published = "spike/small-change"
 					} else {
 						w.run("harvest", "Small change", "--box", "Small change").ok()
-					}
-					feature(w, "0008", "small-change", "Small change", "Draft", "- [x] Small change")
-					commit(w, "review facts")
-					if guided {
-						w.run("finish", "--", "true").ok()
-					} else {
+						feature(w, "0008", "small-change", "Small change", "Draft", "- [x] Small change")
+						commit(w, "review facts")
 						if err := exec.Command("true").Run(); err != nil {
 							t.Fatal(err)
 						}
@@ -124,7 +124,7 @@ func TestGuidedRoutesReduceManualGitWhileKeepingReviewStops(t *testing.T) {
 						w.run("submit", "0008").ok()
 						manual(w, "push", "origin", "HEAD")
 					}
-					if !hasRemoteBranch(t, w, "0008-small-change") {
+					if !hasRemoteBranch(t, w, published) {
 						t.Fatal("direct-work review candidate not published")
 					}
 				}

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,6 +23,8 @@ type Handoff struct {
 	// GateSkipped names the commit a passing gate ran on, when only the feature doc's
 	// prose changed since it.
 	GateSkipped string `json:"gate_skipped,omitempty"`
+	// Warning is advice that refuses nothing, such as a spike that has grown plan-sized.
+	Warning string `json:"warning,omitempty"`
 }
 
 // Finish binds gates and review publication to the candidate actually checked.
@@ -49,6 +52,9 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 		id, err = finishHarvest(r, intent, today)
 		if err != nil {
 			return nil, err
+		}
+		if id == "" {
+			return finishSpike(r, intent, gate, runGate, protocol, today)
 		}
 		r, err = Open(r.Root)
 		if err != nil {
@@ -359,7 +365,53 @@ func publishHandoff(r *Repo, title string) (*Handoff, error) {
 	return h, nil
 }
 
-// finishHarvest reuses a doc written before an interrupted branch rename or commit.
+// Plan-sized is where a spike stops being a small change: above this many commits or
+// changed files, finish names the planning route.
+const planSized = 20
+
+// finishSpike publishes recorded direct work with no doc and no id. The outcome recorded
+// at start is the pull request's title, and the pull request is the record. A spike that
+// carries decisions worth approving is harvested first, by asking for it.
+func finishSpike(r *Repo, intent *Intent, gate []string, runGate func([]string) error, protocol string, today time.Time) (*Handoff, error) {
+	if files, err := r.DirtyFiles(); err != nil {
+		return nil, err
+	} else if len(files) > 0 {
+		return nil, fmt.Errorf("uncommitted files remain: %s; commit them under a subject naming what they do, then retry kit finish", strings.Join(files, ", "))
+	}
+	changed := gitPaths(r.git("diff", "--name-only", "-z", intent.Base, "HEAD"))
+	if len(changed) == 0 {
+		return nil, fmt.Errorf("the spike changes nothing yet; commit the work, then retry kit finish")
+	}
+	candidate := strings.TrimSpace(r.git("rev-parse", "HEAD"))
+	if err := runGate(gate); err != nil {
+		return nil, fmt.Errorf("gate failed; nothing was pushed: %w\nfix the failure, commit, and run kit finish -- <gate argv> again", err)
+	}
+	r, err := Open(r.Root)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(r.git("rev-parse", "HEAD")) != candidate {
+		return nil, fmt.Errorf("gate changed the candidate; review and commit the changes, then rerun kit finish")
+	}
+	if err := cleanCandidate(r); err != nil {
+		return nil, fmt.Errorf("gate changed the working tree: %w", err)
+	}
+	if err := finishAudit(r, protocol, today, ""); err != nil {
+		return nil, err
+	}
+	h, err := publishHandoff(r, intent.Outcome)
+	if err != nil {
+		return nil, err
+	}
+	commits, _ := strconv.Atoi(strings.TrimSpace(r.git("rev-list", "--count", intent.Base+"..HEAD")))
+	if commits-1 > planSized || len(changed) > planSized {
+		h.Warning = fmt.Sprintf("this spike is plan-sized (%d commits, %d files). If it carries decisions a reviewer should approve, give it a doc with kit harvest, or plan it with kit start --plan", commits-1, len(changed))
+	}
+	return h, nil
+}
+
+// finishHarvest reuses a doc written before an interrupted branch rename or commit, and
+// answers "" when there is none.
 func finishHarvest(r *Repo, intent *Intent, today time.Time) (string, error) {
 	baseline := r.statusesOn(intent.Base)
 	if baseline == nil {
@@ -376,11 +428,7 @@ func finishHarvest(r *Repo, intent *Intent, today time.Time) (string, error) {
 		pending = f
 	}
 	if pending == nil {
-		res, err := Harvest(r, intent.Outcome, []string{intent.Outcome}, today)
-		if err != nil {
-			return "", err
-		}
-		return res.ID, nil
+		return "", nil // nobody asked for a doc: the spike is published as it is
 	}
 	if _, err := r.WriteTarget(pending.ID); err != nil {
 		return "", err
