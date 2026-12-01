@@ -3,6 +3,7 @@ package kit
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -159,6 +160,8 @@ var (
 	// cause, and the same line to correct.
 	// The file is not merely unused: it tells an agent to append questions to it, and one
 	// parked there now blocks nothing and reaches nobody.
+	checkRetiredFile = Check{"retired-file", Medium,
+		"docs/features/README.md or TEMPLATE.md survives from an older kit and teaches a flow it no longer has"}
 	checkInboxRetired = Check{"inbox-retired", Medium,
 		"docs/INBOX.md survives from before questions moved into the feature docs, and nothing reads it"}
 	checkQuestionInformal = Check{"question-informal", Medium,
@@ -232,7 +235,7 @@ var Checks = []Check{
 	checkQuestionStale,
 	checkStatusUncommitted, checkSubmittedNotPushed,
 	checkUnfilledVision, checkDoneNotSubmitted, checkTechDrift, checkTagStale,
-	checkSubmittedNoDate, checkQuestionInformal, checkInboxRetired,
+	checkSubmittedNoDate, checkQuestionInformal, checkInboxRetired, checkRetiredFile,
 	checkNeedsUnknown, checkNeedsUnparsed, checkOrphanClaim, checkOrphanReservation,
 	checkNoStatus, checkNoProtocol, checkProtocolStale,
 	checkNeedsUnstated, checkDocLong,
@@ -376,6 +379,7 @@ var repoChecks = []repoCheck{
 	{[]Check{checkTagStale}, tagStale},
 	{[]Check{checkNoProtocol}, noProtocol},
 	{[]Check{checkInboxRetired}, inboxRetired},
+	{[]Check{checkRetiredFile}, retiredFile},
 	{[]Check{checkProtocolStale}, protocolStale},
 	{[]Check{checkNeedsUnknown, checkNeedsUnparsed}, needsState},
 	{[]Check{checkNeedsUnstated}, needsUnstated},
@@ -925,7 +929,35 @@ func inboxRetired(s *repoState) []Finding {
 	}
 	return []Finding{finding(checkInboxRetired, s.r.Rel(s.r.Inbox), problem,
 		"read it once — record anything still live with kit block <id>, or in "+
-			"docs/features/BACKLOG.md — then delete the file")}
+			"docs/features/BACKLOG.md — then delete the file on its own branch: "+RefreshRoute)}
+}
+
+// RefreshRoute is how a kit upgrade reaches a project: a reviewed pull request of its own,
+// with no doc. Printing "kit init ." alone named no branch, so nobody ran it.
+const RefreshRoute = `kit start --work "Refresh the kit protocol", then in the checkout it prints: kit init ., commit the result, and kit finish -- <gate argv>`
+
+// retiredFiles are docs an older kit wrote into the features directory that teach a flow
+// the kit no longer has: an accept step, a Shipped status, copying a template by hand,
+// which skips the id reservation.
+var retiredFiles = []string{"README.md", "TEMPLATE.md"}
+
+func retiredFile(s *repoState) []Finding {
+	if s.r.FeaturesDir == "" {
+		return nil
+	}
+	var out []Finding
+	for _, name := range retiredFiles {
+		path := filepath.Join(s.r.FeaturesDir, name)
+		raw, err := os.ReadFile(path)
+		// A README of the project's own says nothing about the kit; one the kit wrote does.
+		if err != nil || !strings.Contains(string(raw), "kit ") {
+			continue
+		}
+		out = append(out, finding(checkRetiredFile, s.r.Rel(path),
+			"written by an older kit, and it still teaches a flow the kit no longer has",
+			"carry anything the project added into docs/TECH.md, then delete the file on its own branch: "+RefreshRoute))
+	}
+	return out
 }
 
 // Missing and stale are one gap: what submitted is not what a reader is told. Two findings
@@ -1014,7 +1046,7 @@ func protocolStale(s *repoState) []Finding {
 	case ProtocolBehind:
 		return []Finding{finding(checkProtocolStale, s.r.Rel(s.r.Protocol),
 			"the work protocol here is older than the installed kit's, so agents are following superseded rules",
-			"run: kit init .")}
+			RefreshRoute)}
 	case ProtocolAhead:
 		return []Finding{finding(checkProtocolStale, s.r.Rel(s.r.Protocol),
 			"this project writes the protocol and the kit on $PATH carries an older copy of it",

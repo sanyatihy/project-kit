@@ -253,7 +253,7 @@ func runInit(args []string) int {
 			fmt.Fprintf(os.Stderr, "kit init: warning — could not reserve the ids "+
 				"already in use: %v\n", err)
 		case n > 0:
-			fmt.Printf("  reserved   %s already in use\n", plural(n, "id"))
+			fmt.Printf("  reserved   %s already in use, pushed as refs/kit/ids/<id> to the remote\n", plural(n, "id"))
 		}
 	}
 
@@ -961,8 +961,8 @@ func printPlan(plan kit.Plan, color bool) {
 			"older — run make install; kit init . here would write the older one back",
 			"33", color))
 	case plan.ProtocolStale:
-		fmt.Println(paint("  ! AGENTS.md is older than this kit, so the protocol below it "+
-			"is superseded — run kit init . before following it", "33", color))
+		fmt.Println(paint(wrapAt("! AGENTS.md is older than this kit, so the protocol below it "+
+			"is superseded. Refresh it: "+kit.RefreshRoute, 74, "  "), "33", color))
 	}
 
 	// What this checkout already holds comes first: it is the answer to "what should

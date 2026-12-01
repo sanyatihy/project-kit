@@ -66,7 +66,7 @@ Files: `internal/kit/start.go`, `internal/kit/claim.go`, `internal/kit/harvest.g
 - [x] kit start --work and --plan create a worktree from the published trunk from any checkout state, and refusals name what they found
 - [x] kit finish publishes an unharvested spike with no doc, and warns when it is plan-sized
 - [x] A submission costs one bookkeeping commit, product work keeps its own commits, and a review round needs no reopen
-- [ ] Kit upgrades and retired kit files travel through the no-doc route
+- [x] Kit upgrades and retired kit files travel through the no-doc route
 - [ ] The protocol names one route per step, and TECH and help match
 
 ## Log
