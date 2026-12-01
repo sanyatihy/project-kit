@@ -398,7 +398,7 @@ func TestUnmergedSubmissionCannotSatisfyNeeds(t *testing.T) {
 	w.write("docs/features/0007-widget.md", doc("0007", "Widget", "Draft", "", "- [x] Build"))
 	submitting(w, "0007").ok()
 	w.write("docs/features/0008-dependent.md", doc("0008", "Dependent", "Draft", "needs: 0007", "- [x] Use widget"))
-	w.run("next").ok().has("needs 0007 to merge first")
+	w.run("next").ok().has("needs 0007 submitted on the trunk first")
 	submitting(w, "0008").fails(2).errHas("not integrated")
 }
 

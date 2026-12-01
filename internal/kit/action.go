@@ -53,14 +53,6 @@ func actionFor(r *Repo, p Plan) *NextAction {
 		action.Instruction = "Start the approved feature, then enter its printed checkout."
 		return action
 	}
-	for _, f := range r.Features {
-		if r.mergedDraftClaim(f) != "" {
-			action.Kind = "release_merged_claim"
-			action.Command = []string{"kit", "release", f.ID}
-			action.Instruction = "The owner must release the retained claim; unfinished tasks remain on trunk."
-			return action
-		}
-	}
 	if strings.HasPrefix(p.Branch, "plan/") {
 		action.Kind = "finish_plan"
 		action.Command = []string{"kit", "finish"}

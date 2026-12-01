@@ -931,6 +931,9 @@ func listItems(items []kit.Item) {
 	for _, item := range items {
 		fmt.Printf("    %s  %-5s %s\n", item.ID, item.Progress(), kit.Show(item.Title, 54))
 		fmt.Printf("          %s\n", kit.Show(item.Task, 64))
+		if item.Reason != "" {
+			fmt.Printf("          paused: %s\n", kit.Show(item.Reason, 56))
+		}
 		printOverlaps(item, "          ")
 	}
 }
@@ -1005,6 +1008,9 @@ func printPlan(plan kit.Plan, color bool) {
 			fmt.Printf("    %s  %-5s %s\n", first.ID, first.Progress(), kit.Show(first.Title, 54))
 			fmt.Printf("    %s %s\n", paint("→", "1;32", color), kit.Show(first.Task, 68))
 			fmt.Printf("       %s\n", first.Doc)
+			if first.Reason != "" {
+				fmt.Printf("       paused: %s\n", kit.Show(first.Reason, 60))
+			}
 			// The claim comes before the worktree, and kit claim prints the worktree
 			// command once it has actually won. Printing it here instead would have
 			// the agent building somewhere to work before knowing the work is theirs.

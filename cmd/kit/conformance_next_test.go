@@ -213,7 +213,7 @@ func TestNextWaitsForDeclaredNeedsAndReleasesOnShip(t *testing.T) {
 	if !slices.Contains(plan.Blocked[0].Needs, "0001") {
 		t.Errorf("blocked 0002 needs = %v, want it to name 0001", plan.Blocked[0].Needs)
 	}
-	p.run("next").ok().has("needs 0001 to merge first")
+	p.run("next").ok().has("needs 0001 submitted on the trunk first")
 
 	// With no remote, the submitted snapshot on local trunk is integrated.
 	p.write("docs/features/0001-base.md",
@@ -241,7 +241,7 @@ func TestNextSaysWhenADependencyCanNeverShip(t *testing.T) {
 
 	r := dead.run("next").ok()
 	r.has("blocked", "0002", "can never submit")
-	r.lacks("to merge first")
+	r.lacks("submitted on the trunk first")
 
 	// The whole sentence, read from --json rather than the page: the printed line is
 	// clipped for a narrow terminal, and agents read this format.
@@ -259,7 +259,7 @@ func TestNextSaysWhenADependencyCanNeverShip(t *testing.T) {
 	feature(pending, "0001", "base", "Base", "Draft", "- [ ] Do it")
 	pending.write("docs/features/0002-store.md",
 		doc("0002", "Store", "Draft", "needs: 0001", "- [ ] Do it"))
-	pending.run("next").ok().has("needs 0001 to merge first").lacks("can never submit")
+	pending.run("next").ok().has("needs 0001 submitted on the trunk first").lacks("can never submit")
 }
 
 func TestNextAlwaysEndsWithAnInstruction(t *testing.T) {

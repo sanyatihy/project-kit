@@ -88,8 +88,6 @@ var (
 		"a feature already Submitted on the trunk was changed or deleted, or that history could not be verified"}
 	checkCheckoutStale = Check{"checkout-stale", Medium,
 		"this trunk checkout lags the published trunk, so every doc read here is an old copy"}
-	checkMergedDraft = Check{"merged-before-submit", Medium,
-		"a claim with completed tasks merged while its document remained Draft; preserve unfinished work and release the retained claim"}
 	checkStalled = Check{"stalled", Medium,
 		"claimed and carrying work, but no commit cites it anywhere for " +
 			countDays(StalledDays)}
@@ -230,7 +228,7 @@ func CheckCodes(checks []Check) []string {
 // Checks is every check audit can report, in reporting order.
 var Checks = []Check{
 	checkSecretInDoc, checkUnfilledTemplate, checkUnreadableDoc,
-	checkDuplicateID, checkDuplicateKey, checkFrozenDoc, checkCheckoutStale, checkIDMismatch, checkSplitClaim, checkStalled, checkParkedClaim, checkMergedDraft,
+	checkDuplicateID, checkDuplicateKey, checkFrozenDoc, checkCheckoutStale, checkIDMismatch, checkSplitClaim, checkStalled, checkParkedClaim,
 	checkQuestionStale,
 	checkStatusUncommitted, checkSubmittedNotPushed,
 	checkUnfilledVision, checkDoneNotSubmitted, checkTechDrift, checkTagStale,
@@ -359,7 +357,6 @@ var featureChecks = []featureCheck{
 	{[]Check{checkSubmittedNotPushed}, submittedNotPushed},
 	{[]Check{checkStalled}, stalled},
 	{[]Check{checkParkedClaim}, parkedClaim},
-	{[]Check{checkMergedDraft}, mergedDraft},
 	{[]Check{checkDoneNotSubmitted}, doneNotSubmitted},
 	{[]Check{checkNoStatus}, statusState},
 	{[]Check{checkUnfilledTemplate}, unfilledTemplate},
@@ -637,11 +634,18 @@ func stalled(s *docState) []Finding {
 		return nil
 	}
 	claim := s.claims[0]
+	// A pause is the owner saying the wait is deliberate; ageing it is the finding
+	// telling them what they already recorded.
+	if s.r.pausedAtTip(s.f.ID, claim) {
+		return nil
+	}
 	// The claim is the branch the remote has, and this checkout's copy of it can be days
 	// behind. Where that revision cannot be read here, `BranchBuildsOn` answers "carries
 	// no work" and the check stays quiet — which is the right way round: an age measured
 	// from a stale copy reports an agent that pushed an hour ago as dead for a week.
-	if !s.r.BranchBuildsOn(s.r.claimRev(claim), s.f.Rel) {
+	// A checkpoint merged the branch's work, so it carries nothing beyond the trunk and
+	// still holds the feature: it ages like any claim, from the last commit citing it.
+	if !s.r.BranchBuildsOn(s.r.claimRev(claim), s.f.Rel) && s.r.checkpointClaim(s.f) == "" {
 		return nil
 	}
 	// Not the doc's mtime alone. For a tracked file that records when git last wrote it
@@ -661,7 +665,7 @@ func stalled(s *docState) []Finding {
 		return []Finding{finding(checkStalled, s.at,
 			fmt.Sprintf("%s: %s, nothing has happened in %s",
 				s.f.Name(), s.f.Status+", claimed by "+claim, countDays(idle)),
-			"finish it, drop it, or record the blocker with kit block")}
+			`finish it, drop it, ask a question with kit block `+s.f.ID+` "<question>", or set it down with kit pause "<why>"`)}
 	}
 	return nil
 }
@@ -1213,14 +1217,6 @@ func clip(text string, width int) string {
 		return text
 	}
 	return strings.TrimRight(string(runes[:width-1]), " ") + "…"
-}
-
-func mergedDraft(s *docState) []Finding {
-	if branch := s.r.mergedDraftClaim(s.f); branch != "" {
-		return []Finding{finding(checkMergedDraft, s.at, s.f.Name()+" merged as Draft from "+branch,
-			"preserve unfinished tasks; release the retained claim with kit release "+s.f.ID+", then kit next")}
-	}
-	return nil
 }
 
 // maxDesignSentences is the longest ## Design paragraph that still states a decision.

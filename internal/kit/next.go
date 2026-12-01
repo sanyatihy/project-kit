@@ -285,10 +285,6 @@ func Survey(r *Repo) Plan {
 		case f.ID == "":
 			item.WaitingOn = "no usable id: — set it to the filename's number"
 			plan.Blocked = append(plan.Blocked, item)
-		case r.mergedDraftClaim(f) != "":
-			item.ClaimedBy = r.mergedDraftClaim(f)
-			item.WaitingOn = "merged before submission; preserve unfinished tasks, then release the retained claim with kit release " + f.ID
-			plan.Blocked = append(plan.Blocked, item)
 		case (claim == "" || item.Mine) && r.PlanError(f) != nil:
 			item.WaitingOn = r.PlanError(f).Error()
 			plan.Blocked = append(plan.Blocked, item)
@@ -368,6 +364,7 @@ func Survey(r *Repo) Plan {
 				// Only on the free side. A feature already claimed has its own branch
 				// to collide on, and its holder is past the point this would inform.
 				item.Overlaps = r.OverlapsFor(f)
+				item.Reason = r.PausedReason(f)
 				plan.Ready = append(plan.Ready, item)
 			}
 		}
@@ -441,7 +438,7 @@ func waitingOnNeeds(r *Repo, unmet []string) string {
 	}
 	var parts []string
 	if len(pending) > 0 {
-		parts = append(parts, "needs "+strings.Join(pending, ", ")+" to merge first")
+		parts = append(parts, "needs "+strings.Join(pending, ", ")+" submitted on the trunk first")
 	}
 	if len(dead) > 0 {
 		parts = append(parts, "needs "+strings.Join(dead, ", ")+

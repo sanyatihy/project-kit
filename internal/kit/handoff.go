@@ -133,9 +133,10 @@ func (r *Repo) checkoutHandoff(id string) string {
 	return id + " is awaiting review. For requested changes, run kit reopen " + id + " \"<why>\", revise tasks, implement, and run kit finish -- <gate argv> again. After handoff, return to an updated trunk checkout and run kit next to continue independent approved work; this review does not stop the session. After the human merges, update trunk again."
 }
 
-// mergedDraftClaim identifies implementation merged before submission without
-// marking unchecked work complete or mistaking a fresh claim receipt for a merge.
-func (r *Repo) mergedDraftClaim(f *Feature) string {
+// checkpointClaim is a claim whose ticked work merged while its doc stayed Draft: a
+// checkpoint, after which the claim carries on. A fresh claim receipt has ticked nothing,
+// so it is never mistaken for one.
+func (r *Repo) checkpointClaim(f *Feature) string {
 	open, total := f.TaskCount()
 	if f.Status != StatusDraft || open == total {
 		return ""
