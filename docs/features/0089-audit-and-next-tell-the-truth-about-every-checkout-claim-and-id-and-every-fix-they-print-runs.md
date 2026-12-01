@@ -1,9 +1,9 @@
 ---
 id: 0089
 title: Audit and next tell the truth about every checkout, claim and id, and every fix they print runs
-status: Submitted
+status: Draft
 created: 2026-12-01
-submitted: 2026-12-01
+submitted: 
 needs:
 ---
 
