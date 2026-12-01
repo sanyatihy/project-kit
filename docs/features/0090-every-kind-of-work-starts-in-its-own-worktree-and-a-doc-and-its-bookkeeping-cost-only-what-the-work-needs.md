@@ -1,9 +1,9 @@
 ---
 id: 0090
 title: Every kind of work starts in its own worktree, and a doc and its bookkeeping cost only what the work needs
-status: Draft
+status: Submitted
 created: 2026-12-01
-submitted:
+submitted: 2026-12-01
 needs:
 ---
 
