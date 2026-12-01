@@ -43,7 +43,7 @@ Plan when asked. For work that began without a plan, use the spike route below.
    - **2**: the command could not run; fix the reported cause before retrying.
    A claimed branch or worktree belonging to another agent is not yours to clean up.
 7. Each agent works in its own checkout. Do not share a working tree, index or claim.
-   A branch citing a id (four or more digits) is a claim; recorded direct work and spikes cite none.
+   A branch citing an id (four or more digits) is a claim; recorded direct work and spikes cite none.
 8. For directly requested changes or exploration, use `kit start --work "<outcome>"`.
    It records intent on a spike branch of its own; small changes also use this route.
    Do not turn a pending plan into a spike to bypass approval. When done,
@@ -98,8 +98,8 @@ Plan when asked. For work that began without a plan, use the spike route below.
 19. After any merge, return to a trunk checkout, pull with --ff-only, then run
     `kit audit` and `kit next`. Dependencies unlock only once their merged work is here.
     Release your retained merged claims with `kit release`; custom checkouts are preserved.
-    If work merged as Draft, preserve unchecked tasks and resolve its retained claim;
-    never mark missing validation complete. Duplicate ids from offline drafting must be
+    A Draft may merge as a checkpoint: its claim carries on, so merge the trunk into it
+    and continue; never mark missing validation complete. Duplicate ids from offline drafting must be
     resolved before either doc is claimed.
 
 ### Writing

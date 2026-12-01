@@ -37,10 +37,16 @@ func Drop(r *Repo, id, why string, today time.Time) (*DropResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A doc absent from the trunk was never integrated, so neither its plan nor its
+	// submission is history yet. Unknown integration counts as integrated.
+	statuses := r.integratedStatuses()
+	_, onTrunk := statuses[target.Rel]
 	switch target.Status {
 	case StatusSubmitted, StatusLegacyShipped:
-		return nil, fmt.Errorf("%s is Submitted — it is frozen history, not a plan to retire",
-			target.Name())
+		if statuses == nil || onTrunk {
+			return nil, fmt.Errorf("%s is Submitted — it is frozen history, not a plan to retire",
+				target.Name())
+		}
 	case "Dropped":
 		return nil, fmt.Errorf("%s is already Dropped", target.Name())
 	}
@@ -93,56 +99,54 @@ func Drop(r *Repo, id, why string, today time.Time) (*DropResult, error) {
 	return res, nil
 }
 
-// ReleasedID is a reservation returned to circulation. Distinct from Released, which is
-// what `kit release` gives back: a claim on a feature that exists.
-type ReleasedID struct {
+// RetiredID is a reservation whose id was dropped without a doc. Distinct from Released,
+// which is what `kit release` gives back: a claim on a feature that exists.
+type RetiredID struct {
 	ID     string
 	Title  string // "" for a reservation made before one recorded anything
 	Remote string
 }
 
-// ReleaseID gives an id back when no doc holds it, by deleting its reservation on the
-// remote.
+// RetireID drops an id no doc holds by recording the reason on its reservation.
 //
-// `kit drop` retires a doc, and that was the only disposal the kit had. An id handed out
-// for a draft that was then cut could be reached by nothing — `drop` needs a doc to write
-// a status into — and four went that way before anything noticed. The ref is the
-// reservation, so deleting it is the release.
+// The ref is rewritten, never deleted. Deleting it lost the only record of what the id
+// was for and freed nothing: `kit new` counts from the highest id held, so a released
+// number below it was never handed out again, and one above it would have been handed out
+// twice. A retired ref keeps the number out of circulation for good, so there is no
+// horizon to wait out — a draft still in flight elsewhere cannot lose its number to
+// somebody else, only find its reservation already marked dropped.
 //
-// Three refusals, each a way the number is still somebody's. A doc on any branch's tree
-// holds it, merged or not. A reservation younger than the stalled horizon is an ordinary
-// draft in flight, and a release that fires on those is worse than none. And a list read
-// from the last fetch may name a reservation somebody has already released, or miss one
-// made a minute ago, so a stale list refuses rather than guesses.
-//
-// It does not reuse an id a doc on the trunk ever held: such a doc is in the trunk's tree,
-// which is the first refusal. 0058's rule is that a number two commits can cite means two
-// things, and a reservation whose doc never landed makes nothing ambiguous.
-func ReleaseID(r *Repo, typed string, today time.Time) (*ReleasedID, error) {
+// Two refusals, each a way the number is still somebody's. A doc on any branch's tree
+// holds it, merged or not. And a list read from the last fetch may miss a reservation, so
+// a stale list refuses rather than guesses.
+func RetireID(r *Repo, typed, why string) (*RetiredID, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(typed))
 	if err != nil || n <= 0 {
 		return nil, fmt.Errorf("no feature %q, and it is not a number a reservation "+
 			"could hold either", typed)
 	}
 	id := fmt.Sprintf("%04d", n)
-
+	if strings.TrimSpace(why) == "" {
+		return nil, fmt.Errorf("say why %s is dropped: the reservation is the only place the reason can live", id)
+	}
 	remote, err := pickRemote(r)
 	if err != nil {
 		return nil, err
 	}
 	if remote == "" {
 		return nil, fmt.Errorf("no feature %s, and this project has no remote — a "+
-			"reservation is a ref on one, so there is none here to release", id)
+			"reservation is a ref on one, so there is none here to retire", id)
 	}
 	held, fresh := reservationFor(r, id)
 	if !fresh {
 		return nil, fmt.Errorf("the reservations could not be read from %s, and one read "+
-			"from the last fetch may already be gone or may not be there yet.\nRun "+
-			"kit drop again when the remote answers", remote)
+			"from the last fetch may be out of date.\nRun kit drop again when the remote answers", remote)
 	}
 	if held == nil {
-		return nil, fmt.Errorf("no feature %s, and %s holds no reservation for it — the "+
-			"number is free already", id, remote)
+		return nil, fmt.Errorf("no feature %s, and %s holds no reservation for it", id, remote)
+	}
+	if held.Retired != "" {
+		return nil, fmt.Errorf("%s is already dropped: %s", id, held.Retired)
 	}
 	branches, err := r.DocBranches(id)
 	if err != nil {
@@ -150,26 +154,40 @@ func ReleaseID(r *Repo, typed string, today time.Time) (*ReleasedID, error) {
 	}
 	if len(branches) > 0 {
 		return nil, fmt.Errorf("%s is held by a doc on %s, so it is a draft rather than a "+
-			"number nobody used.\nLand it or delete the branch, then release the id",
-			id, strings.Join(branches, " and "))
+			"number nobody used.\nDrop that doc with kit drop %s \"<why>\" instead",
+			id, strings.Join(branches, " and "), id)
 	}
-	// A reservation carrying no date was made before one recorded anything, so it is older
-	// than any horizon measured from now: there is nothing to compare, and the only way to
-	// have one at all is to predate the record.
-	if idle := Days(held.When, today); !held.When.IsZero() && idle < StalledDays {
-		return nil, fmt.Errorf("%s was handed out %d days ago, and a reservation under %d "+
-			"is an ordinary draft in flight.\nLand the doc, or release the id once it is "+
-			"%d days old", id, idle, StalledDays, StalledDays)
-	}
-
-	ref := idRef(id)
-	if _, err := r.gitRun("push", "--porcelain", "--force-with-lease="+ref+":"+held.tip, remote, ":"+ref); err != nil {
+	if err := retireReservation(r, remote, held, why); err != nil {
 		return nil, err
 	}
-	// The mirror goes with it, or the next read here reports a reservation the remote no
-	// longer has.
-	_, _ = r.gitRun("update-ref", "-d", ref, held.tip)
-	return &ReleasedID{ID: id, Title: held.Title, Remote: remote}, nil
+	return &RetiredID{ID: id, Title: held.Title, Remote: remote}, nil
+}
+
+// retireReservation replaces a reservation's commit with one recording why its id was
+// dropped, leasing the tip it read so a concurrent change is not overwritten.
+func retireReservation(r *Repo, remote string, held *Reservation, why string) error {
+	tree, err := r.emptyTree()
+	if err != nil {
+		return err
+	}
+	subject := held.ID
+	if held.Title != "" {
+		subject += " " + held.Title
+	}
+	why = strings.Join(strings.Fields(why), " ")
+	out, err := r.gitRun("commit-tree", tree, "-p", held.tip, "-m", subject, "-m", retiredTrailer+why)
+	if err != nil {
+		return err
+	}
+	object := strings.TrimSpace(out)
+	ref := idRef(held.ID)
+	if _, err := r.gitRun("push", "--porcelain", "--force-with-lease="+ref+":"+held.tip, remote, object+":"+ref); err != nil {
+		return err
+	}
+	// The mirror moves with it, or the next read here reports the id as still open.
+	_, _ = r.gitRun("update-ref", ref, object, held.tip)
+	held.tip, held.Retired = object, why
+	return nil
 }
 
 // reservationFor finds one id in the list, and reports whether the list was read from the

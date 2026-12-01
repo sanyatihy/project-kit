@@ -592,3 +592,29 @@ func TestProtocolRefreshPreservesHouseRulesWithQuotedMarkers(t *testing.T) {
 		})
 	}
 }
+
+func TestGeneratedCIRunsThePinnedAudit(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ stack, forge, file string }{
+		{"go", "github", ".github/workflows/check.yml"},
+		{"go", "gitlab", ".gitlab-ci.yml"},
+		{"python", "github", ".github/workflows/check.yml"},
+		{"python", "gitlab", ".gitlab-ci.yml"},
+	} {
+		t.Run(tc.stack+"/"+tc.forge, func(t *testing.T) {
+			t.Parallel()
+			p := newProject(t)
+			p.run("init", "--stack", tc.stack, "--forge", tc.forge).ok()
+			ci := p.read(tc.file)
+			// A test build has no release version, so the pin is the newest release.
+			for _, want := range []string{"project-kit/cmd/kit@latest", "kit audit --strict"} {
+				if !strings.Contains(ci, want) {
+					t.Errorf("%s lacks %q", tc.file, want)
+				}
+			}
+			if strings.Contains(ci, "{{kitversion}}") || strings.Contains(ci, "deliberately does not run") {
+				t.Errorf("%s carries an unfilled placeholder or the retired note", tc.file)
+			}
+		})
+	}
+}

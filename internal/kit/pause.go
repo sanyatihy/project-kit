@@ -61,12 +61,39 @@ func (r *Repo) PausedReason(f *Feature) string {
 	if reason == "" || f.ID == "" {
 		return ""
 	}
-	for _, branch := range r.Claims(f.ID) {
-		if strings.HasPrefix(r.subjectOf(r.claimProgressRev(branch)), pausePrefix+f.ID+":") {
+	claims := r.Claims(f.ID)
+	// A paused branch that merged as a checkpoint and was deleted leaves only the Log. Its
+	// newest entry still being the pause is the one signal left that nobody resumed it.
+	if len(claims) == 0 {
+		if f.Status == StatusDraft && f.newestLogEntryIsPause() {
+			return reason
+		}
+		return ""
+	}
+	for _, branch := range claims {
+		if r.pausedAtTip(f.ID, branch) {
 			return reason
 		}
 	}
 	return ""
+}
+
+// pausedAtTip reports whether a claim's newest commit is its Pause: the pause is over the
+// moment anything is committed on top of it. Read from the branch, because the reason is
+// in the branch's Log and a trunk checkout has an older copy of the doc.
+func (r *Repo) pausedAtTip(id, branch string) bool {
+	return strings.HasPrefix(r.subjectOf(r.claimProgressRev(branch)), pausePrefix+id+":")
+}
+
+// newestLogEntryIsPause reports whether the last Log entry is a pause.
+func (f *Feature) newestLogEntryIsPause() bool {
+	last := ""
+	for _, line := range strings.Split(f.Section("Log"), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "- ") {
+			last = line
+		}
+	}
+	return strings.Contains(last, " — paused: ")
 }
 
 // subjectOf is a revision's commit subject, empty when it cannot be read.

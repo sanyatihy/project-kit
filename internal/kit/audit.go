@@ -86,8 +86,8 @@ var (
 		"a doc declares one frontmatter key twice, so the value the kit reads is not the line a write would change"}
 	checkFrozenDoc = Check{"frozen-doc", High,
 		"a feature already Submitted on the trunk was changed or deleted, or that history could not be verified"}
-	checkMergedDraft = Check{"merged-before-submit", Medium,
-		"a claim with completed tasks merged while its document remained Draft; preserve unfinished work and release the retained claim"}
+	checkCheckoutStale = Check{"checkout-stale", Medium,
+		"this trunk checkout lags the published trunk, so every doc read here is an old copy"}
 	checkStalled = Check{"stalled", Medium,
 		"claimed and carrying work, but no commit cites it anywhere for " +
 			countDays(StalledDays)}
@@ -202,7 +202,7 @@ var (
 	// Shape, not size: a word count cannot tell a verbose doc from a large one (0073).
 	// Plans only — a Submitted doc is frozen, so its finding could never be fixed.
 	checkDocLong = Check{"doc-long", Low,
-		"a plan argues instead of deciding: a table in ## Problem, or a ## Design paragraph over three sentences"}
+		"prose being written argues instead of deciding: a table in ## Problem, a ## Design paragraph over three sentences, over twelve task boxes, or template guidance left in"}
 	// One command writes all three of these files and overwrites none of them, so a
 	// project missing more than one is one defect with one fix. It was three findings
 	// telling the reader to run `kit init .` three times.
@@ -228,7 +228,7 @@ func CheckCodes(checks []Check) []string {
 // Checks is every check audit can report, in reporting order.
 var Checks = []Check{
 	checkSecretInDoc, checkUnfilledTemplate, checkUnreadableDoc,
-	checkDuplicateID, checkDuplicateKey, checkFrozenDoc, checkIDMismatch, checkSplitClaim, checkStalled, checkParkedClaim, checkMergedDraft,
+	checkDuplicateID, checkDuplicateKey, checkFrozenDoc, checkCheckoutStale, checkIDMismatch, checkSplitClaim, checkStalled, checkParkedClaim,
 	checkQuestionStale,
 	checkStatusUncommitted, checkSubmittedNotPushed,
 	checkUnfilledVision, checkDoneNotSubmitted, checkTechDrift, checkTagStale,
@@ -357,7 +357,6 @@ var featureChecks = []featureCheck{
 	{[]Check{checkSubmittedNotPushed}, submittedNotPushed},
 	{[]Check{checkStalled}, stalled},
 	{[]Check{checkParkedClaim}, parkedClaim},
-	{[]Check{checkMergedDraft}, mergedDraft},
 	{[]Check{checkDoneNotSubmitted}, doneNotSubmitted},
 	{[]Check{checkNoStatus}, statusState},
 	{[]Check{checkUnfilledTemplate}, unfilledTemplate},
@@ -372,6 +371,7 @@ var repoChecks = []repoCheck{
 	{[]Check{checkFrozenDoc}, frozenDocs},
 	{[]Check{checkOrphanClaim}, orphanClaims},
 	{[]Check{checkOrphanReservation}, orphanReservations},
+	{[]Check{checkCheckoutStale}, checkoutStale},
 	{[]Check{checkTechDrift}, techState},
 	{[]Check{checkTagStale}, tagStale},
 	{[]Check{checkNoProtocol}, noProtocol},
@@ -448,12 +448,30 @@ func frozenDocs(s *repoState) []Finding {
 	if changed == "" {
 		return nil
 	}
+	// An edit made here differs from the trunk and from where this checkout left it. A doc
+	// that merged after this checkout last pulled differs only from the trunk: staleness,
+	// which checkout-stale reports, not an edit to frozen history.
+	edited := map[string]bool{}
+	if mb, err := s.r.gitRun("merge-base", "HEAD", trunk); err == nil && strings.TrimSpace(mb) != "" {
+		sinceBase, err := s.r.gitRun("diff", "--name-only", "-z", strings.TrimSpace(mb), "--", s.r.FeaturesDir)
+		if err != nil {
+			return unreadable()
+		}
+		for _, path := range gitPaths(sinceBase) {
+			edited[path] = true
+		}
+	} else {
+		edited = nil // unrelated histories: every difference counts
+	}
 	statuses := s.r.integratedStatuses()
 	if statuses == nil {
 		return unreadable()
 	}
 	var out []Finding
 	for _, path := range gitPaths(changed) {
+		if edited != nil && !edited[path] {
+			continue
+		}
 		if IsSubmitted(statuses[path]) {
 			out = append(out, finding(checkFrozenDoc, path,
 				"this document is Submitted on the trunk and differs here",
@@ -461,6 +479,29 @@ func frozenDocs(s *repoState) []Finding {
 		}
 	}
 	return out
+}
+
+// checkoutStale reports a trunk checkout that lags the published trunk, once, with the
+// counts and the update. Claim, spike and plan branches are expected to differ from it.
+func checkoutStale(s *repoState) []Finding {
+	if s.r.Offline || !s.r.HasHistory() || len(s.r.remotes()) == 0 {
+		return nil
+	}
+	if branch := s.r.HeadBranch(); branch != "" && !s.r.isTrunk(branch) {
+		return nil
+	}
+	ref := s.r.integrationRef()
+	if ref == "" {
+		return nil // frozen-doc already reports an unreadable trunk
+	}
+	why := s.r.trunkLagProblem(ref)
+	// A detached HEAD ahead of the trunk is a candidate under test — CI's merge ref — not
+	// a stale checkout.
+	if why == "" || (s.r.HeadBranch() == "" && !s.r.behindOnly()) {
+		return nil
+	}
+	problem, fix, _ := strings.Cut(why, " — ")
+	return []Finding{finding(checkCheckoutStale, s.r.Name, problem, fix)}
 }
 
 // The ID is the primary key: branches claim by it, needs: waits on it, and commits
@@ -595,11 +636,18 @@ func stalled(s *docState) []Finding {
 		return nil
 	}
 	claim := s.claims[0]
+	// A pause is the owner saying the wait is deliberate; ageing it is the finding
+	// telling them what they already recorded.
+	if s.r.pausedAtTip(s.f.ID, claim) {
+		return nil
+	}
 	// The claim is the branch the remote has, and this checkout's copy of it can be days
 	// behind. Where that revision cannot be read here, `BranchBuildsOn` answers "carries
 	// no work" and the check stays quiet — which is the right way round: an age measured
 	// from a stale copy reports an agent that pushed an hour ago as dead for a week.
-	if !s.r.BranchBuildsOn(s.r.claimRev(claim), s.f.Rel) {
+	// A checkpoint merged the branch's work, so it carries nothing beyond the trunk and
+	// still holds the feature: it ages like any claim, from the last commit citing it.
+	if !s.r.BranchBuildsOn(s.r.claimRev(claim), s.f.Rel) && s.r.checkpointClaim(s.f) == "" {
 		return nil
 	}
 	// Not the doc's mtime alone. For a tracked file that records when git last wrote it
@@ -619,7 +667,7 @@ func stalled(s *docState) []Finding {
 		return []Finding{finding(checkStalled, s.at,
 			fmt.Sprintf("%s: %s, nothing has happened in %s",
 				s.f.Name(), s.f.Status+", claimed by "+claim, countDays(idle)),
-			"finish it, drop it, or record the blocker with kit block")}
+			`finish it, drop it, ask a question with kit block `+s.f.ID+` "<question>", or set it down with kit pause "<why>"`)}
 	}
 	return nil
 }
@@ -692,7 +740,7 @@ func unfilledTemplate(s *docState) []Finding {
 	}
 	// Naming the command rather than the edit: the only status work starts from is Draft,
 	// so "set it to Draft" was advice to leave a doc exactly as it already was.
-	fix := `write the plan, or retire it: kit drop ` + s.f.ID + ` --repair "<why>"`
+	fix := `write the plan, or retire it: kit drop ` + s.f.ID + ` "<why>"`
 	if s.f.ID == "" {
 		fix = "write the plan, or give it an id: and retire it with kit drop"
 	}
@@ -793,6 +841,9 @@ func orphanReservations(s *repoState) []Finding {
 	}
 	var out []Finding
 	for _, held := range reservations {
+		if held.Retired != "" {
+			continue
+		}
 		if onDisk[held.ID] {
 			continue
 		}
@@ -803,7 +854,7 @@ func orphanReservations(s *repoState) []Finding {
 			continue
 		}
 		out = append(out, finding(checkOrphanReservation, s.r.Name,
-			describeReservation(held), `kit drop `+held.ID+` "<why>"`))
+			describeReservation(held), `kit drop `+held.ID+` --reservation "<why>"`))
 	}
 	return out
 }
@@ -1173,14 +1224,6 @@ func clip(text string, width int) string {
 	return strings.TrimRight(string(runes[:width-1]), " ") + "…"
 }
 
-func mergedDraft(s *docState) []Finding {
-	if branch := s.r.mergedDraftClaim(s.f); branch != "" {
-		return []Finding{finding(checkMergedDraft, s.at, s.f.Name()+" merged as Draft from "+branch,
-			"preserve unfinished tasks; release the retained claim with kit release "+s.f.ID+", then kit next")}
-	}
-	return nil
-}
-
 // maxDesignSentences is the longest ## Design paragraph that still states a decision.
 const maxDesignSentences = 3
 
@@ -1191,22 +1234,78 @@ var (
 	nonParagraph = regexp.MustCompile(`^\s*([-*+>|#]|\d+[.)]\s)`)
 )
 
+// maxTasks is the longest Tasks list that still reads as one reviewable outcome.
+const maxTasks = 12
+
+// docLong judges prose where it is being written: a doc absent from the trunk, or a
+// section that differs from the trunk's copy. A plan on the trunk was approved as it
+// reads, and rewriting it for style is an unreviewed change to an approved plan.
 func docLong(s *docState) []Finding {
-	if s.f.Status != StatusDraft && s.f.Status != StatusParked {
+	// Draft only: a Submitted doc is frozen or under review, and a Parked one waits
+	// untouched for activation. Finish judges a doc before it stamps it.
+	if s.f.Status != StatusDraft {
 		return nil
 	}
+	data, err := os.ReadFile(s.f.Path)
+	if err != nil {
+		return nil
+	}
+	raw := Normalise(string(data))
+	trunk, onTrunk := s.r.trunkCopy(s.f.Rel)
+	if onTrunk && strings.TrimSpace(trunk) == strings.TrimSpace(raw) {
+		return nil
+	}
+	var trunkSections map[string]string
+	if onTrunk {
+		_, body := ParseFrontmatter(Normalise(trunk))
+		trunkSections = ParseSections(body)
+	}
+	changed := func(heading string) bool {
+		return !onTrunk || trunkSections[heading] != s.f.Section(heading)
+	}
 	var out []Finding
-	if tableRuleRe.MatchString(s.f.Section("Problem")) {
+	if changed("Problem") && tableRuleRe.MatchString(s.f.Section("Problem")) {
 		out = append(out, finding(checkDocLong, s.at,
 			s.f.Name()+": ## Problem holds a table",
 			"name the signal in a clause and move the measurements to the pull request"))
 	}
-	if n := longestParagraph(s.f.Section("Design")); n > maxDesignSentences {
+	if changed("Design") {
+		if n := longestParagraph(s.f.Section("Design")); n > maxDesignSentences {
+			out = append(out, finding(checkDocLong, s.at,
+				fmt.Sprintf("%s: a ## Design paragraph runs %d sentences", s.f.Name(), n),
+				"write one bullet per decision, with each rejected option in a clause"))
+		}
+	}
+	if _, total := s.f.TaskCount(); total > maxTasks && changed("Tasks") {
 		out = append(out, finding(checkDocLong, s.at,
-			fmt.Sprintf("%s: a ## Design paragraph runs %d sentences", s.f.Name(), n),
-			"write one bullet per decision, with each rejected option in a clause"))
+			fmt.Sprintf("%s: ## Tasks holds %d boxes", s.f.Name(), total),
+			"split independent outcomes into features of their own, or group boxes by outcome"))
+	}
+	if leftoverGuidance(raw) {
+		out = append(out, finding(checkDocLong, s.at,
+			s.f.Name()+": template guidance is still in the doc",
+			"delete the <!-- --> comments; they were written for the author, not the reader"))
 	}
 	return out
+}
+
+// trunkCopy is the doc as the published trunk holds it, normalised; false when the trunk
+// does not have it or cannot be read, so the doc is judged as new.
+func (r *Repo) trunkCopy(rel string) (string, bool) {
+	ref := r.integrationRef()
+	if ref == "" {
+		return "", false
+	}
+	out, err := r.gitRun("show", ref+":"+rel)
+	if err != nil {
+		return "", false
+	}
+	return Normalise(out), true
+}
+
+// leftoverGuidance reports an HTML comment outside fences and code spans.
+func leftoverGuidance(raw string) bool {
+	return commentRe.MatchString(codeSpanRe.ReplaceAllString(maskFences(raw), ""))
 }
 
 // longestParagraph counts sentences in the longest prose block. Lists, tables, quotes and

@@ -222,7 +222,7 @@ func runInit(args []string) int {
 		return 2
 	}
 
-	res, err := kit.Init(templates, root, *stack, *forge)
+	res, err := kit.Init(templates, root, *stack, *forge, version())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "kit init: %v\n", err)
 		return 2
@@ -327,7 +327,7 @@ func runNew(args []string) int {
 
 func runDrop(args []string) int {
 	fs := newFlagSet("drop", args)
-	reservation := fs.Bool("reservation", false, "release an unused reserved id, without retiring a feature")
+	reservation := fs.Bool("reservation", false, "drop an id no doc holds, recording why on its reservation")
 	rest := parseArgs(fs, args)
 	if len(rest) < 1 {
 		fmt.Fprintf(os.Stderr, "kit drop: need one feature id\n\n%s\n", commandHelp["drop"])
@@ -340,7 +340,7 @@ func runDrop(args []string) int {
 	}
 	why := strings.TrimSpace(strings.Join(rest[1:], " "))
 	if *reservation {
-		return releaseReservation(repo, rest[0], why)
+		return retireReservation(repo, rest[0], why)
 	}
 	id, err := kit.ResolveID(repo, rest[0])
 	if err != nil {
@@ -380,23 +380,19 @@ func runDrop(args []string) int {
 	return 0
 }
 
-// releaseReservation is `kit drop` on an id no doc holds: the reservation goes back, and
-// the reason goes nowhere durable, because there is no doc to write a ## Log entry in.
-func releaseReservation(repo *kit.Repo, typed, why string) int {
-	released, err := kit.ReleaseID(repo, typed, time.Now().UTC())
+// retireReservation is `kit drop` on an id no doc holds: the reservation records why, and
+// the number stays out of circulation.
+func retireReservation(repo *kit.Repo, typed, why string) int {
+	retired, err := kit.RetireID(repo, typed, why)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "kit drop: %v\n", err)
 		return 2
 	}
-	fmt.Printf("\n  released %s on %s", released.ID, released.Remote)
-	if released.Title != "" {
-		fmt.Printf("  (was reserved for %q)", released.Title)
+	fmt.Printf("\n  dropped   %s on %s", retired.ID, retired.Remote)
+	if retired.Title != "" {
+		fmt.Printf("  (was reserved for %q)", retired.Title)
 	}
-	fmt.Printf("\n  the number is free — the next kit new may be handed it\n")
-	if why == "" {
-		fmt.Printf("\n  no reason recorded, and there is no doc to record one in —\n")
-		fmt.Printf("  say why in the pull request that carries this\n")
-	}
+	fmt.Printf("\n  the reason is on the reservation, and the number is never handed out again\n")
 	fmt.Printf("\nnext:\n  kit next\n\n")
 	return 0
 }
@@ -931,6 +927,9 @@ func listItems(items []kit.Item) {
 	for _, item := range items {
 		fmt.Printf("    %s  %-5s %s\n", item.ID, item.Progress(), kit.Show(item.Title, 54))
 		fmt.Printf("          %s\n", kit.Show(item.Task, 64))
+		if item.Reason != "" {
+			fmt.Printf("          paused: %s\n", kit.Show(item.Reason, 56))
+		}
 		printOverlaps(item, "          ")
 	}
 }
@@ -989,7 +988,12 @@ func printPlan(plan kit.Plan, color bool) {
 		// one branch: the reader is standing in 0006's worktree and has just been
 		// told to begin 0007 in it. What is free is still worth knowing; where to
 		// begin it is not here.
-		if plan.Claiming != "" {
+		if plan.CheckoutStale {
+			// Not "start here": a claim from a stale trunk is refused, so the board
+			// names what is free and the guidance below names the update.
+			fmt.Printf("\n  %s\n", paint("free once this checkout is current", "2", color))
+			listItems(plan.Ready)
+		} else if plan.Claiming != "" {
 			fmt.Printf("\n  %s\n", paint("free, but not in this checkout", "2", color))
 			listItems(plan.Ready)
 			fmt.Printf("\n  this checkout claims %s. Take one of those in a worktree of\n",
@@ -1000,6 +1004,9 @@ func printPlan(plan kit.Plan, color bool) {
 			fmt.Printf("    %s  %-5s %s\n", first.ID, first.Progress(), kit.Show(first.Title, 54))
 			fmt.Printf("    %s %s\n", paint("→", "1;32", color), kit.Show(first.Task, 68))
 			fmt.Printf("       %s\n", first.Doc)
+			if first.Reason != "" {
+				fmt.Printf("       paused: %s\n", kit.Show(first.Reason, 60))
+			}
 			// The claim comes before the worktree, and kit claim prints the worktree
 			// command once it has actually won. Printing it here instead would have
 			// the agent building somewhere to work before knowing the work is theirs.
@@ -1044,6 +1051,14 @@ func printPlan(plan kit.Plan, color bool) {
 		for _, item := range plan.Blocked {
 			fmt.Printf("    %s  %s\n", item.ID, kit.Show(item.Title, 60))
 			fmt.Printf("          waiting on: %s\n", kit.Show(item.WaitingOn, 56))
+		}
+	}
+
+	if len(plan.Retained) > 0 {
+		fmt.Printf("\n  %s\n", paint("merged — release the claim", "36", color))
+		for _, item := range plan.Retained {
+			fmt.Printf("    %s  %s — %s\n", item.ID, kit.Show(item.Title, 40), item.Branch)
+			fmt.Printf("          kit release %s\n", item.ID)
 		}
 	}
 
@@ -1094,7 +1109,7 @@ func printPlan(plan kit.Plan, color bool) {
 			fmt.Printf("    kit finish -- <gate argv>\n")
 		case plan.Spike != "":
 			fmt.Printf("    kit harvest \"<what the work delivered>\" --box \"<outcome>\"\n")
-		case plan.Empty() && len(plan.Parked) == 0 && len(plan.AwaitingReview) == 0 && plan.Checkout == "":
+		case plan.Empty() && len(plan.Parked) == 0 && len(plan.AwaitingReview) == 0 && len(plan.Retained) == 0 && plan.Checkout == "":
 			fmt.Printf("    kit start --plan \"<round>\"\n")
 		}
 	}

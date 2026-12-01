@@ -184,7 +184,7 @@ func Stacks(templates fs.FS) []string {
 // rules.
 // forge names where the project is hosted, deciding which CI file a stack gets. Empty
 // means detect it; detection returning nothing means no CI file is written at all.
-func Init(templates fs.FS, root, stack, forge string) (*Result, error) {
+func Init(templates fs.FS, root, stack, forge, kitVersion string) (*Result, error) {
 	res := &Result{}
 
 	if _, err := os.Stat(root); os.IsNotExist(err) {
@@ -213,10 +213,11 @@ func Init(templates fs.FS, root, stack, forge string) (*Result, error) {
 
 	if stack != "" {
 		values := map[string]string{
-			"name":      filepath.Base(root),
-			"pkg":       PackageName(filepath.Base(root)),
-			"module":    ModulePath(root),
-			"goversion": goVersion(),
+			"name":       filepath.Base(root),
+			"pkg":        PackageName(filepath.Base(root)),
+			"module":     ModulePath(root),
+			"goversion":  goVersion(),
+			"kitversion": kitPin(kitVersion),
 		}
 		// A project that already has an entry point must not get a second one
 		// named after its directory. Scaffolding fills gaps; it never duplicates.
@@ -278,6 +279,19 @@ func Init(templates fs.FS, root, stack, forge string) (*Result, error) {
 	linkProtocolAlias(root, res)
 	return res, nil
 }
+
+// kitPin is what a pipeline installs: the release that generated it, or the newest
+// release for a development build, which has no version a module proxy can resolve.
+func kitPin(version string) string {
+	if releaseRe.MatchString(version) {
+		return version
+	}
+	return "latest"
+}
+
+// releaseRe is a tagged release. A pseudo-version or a dirty build names a commit no
+// proxy may have, so neither is ever written into a pipeline.
+var releaseRe = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 
 // linkProtocolAlias points CLAUDE.md at AGENTS.md, because the kit reads a protocol from
 // either name and wrote only the first: an agent that reads the second found nothing

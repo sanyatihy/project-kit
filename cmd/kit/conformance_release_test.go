@@ -218,8 +218,8 @@ func TestReleaseRetainedMergedCheckoutPreservesRemainingWork(t *testing.T) {
 	p.git("branch", "-m", "main")
 	dir := p.path("custom-checkout")
 	p.git("worktree", "add", "-b", "0001-thing", dir)
-	p.run("next").ok().has("merged before submission")
-	p.run("audit").ok().has("merged-before-submit")
+	// A checkpoint: the claim carries on, so the board shows it taken, not broken.
+	p.run("next").ok().has("taken", "0001-thing").lacks("merged before submission")
 	p.run("release", "0001").ok()
 	if p.resolves("refs/heads/0001-thing") {
 		t.Fatal("retained local claim")

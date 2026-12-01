@@ -38,19 +38,26 @@ func actionFor(r *Repo, p Plan) *NextAction {
 		}
 		return action
 	}
+	if p.CheckoutStale {
+		action.Kind = "resolve_blocker"
+		action.Instruction = p.Checkout
+		if r.behindOnly() {
+			action.Kind = "update_trunk"
+			action.Command = []string{"git", "pull", "--ff-only"}
+		}
+		return action
+	}
 	if len(p.Ready) > 0 && p.Claiming == "" {
 		action.Kind = "start"
 		action.Command = []string{"kit", "start", p.Ready[0].ID}
 		action.Instruction = "Start the approved feature, then enter its printed checkout."
 		return action
 	}
-	for _, f := range r.Features {
-		if r.mergedDraftClaim(f) != "" {
-			action.Kind = "release_merged_claim"
-			action.Command = []string{"kit", "release", f.ID}
-			action.Instruction = "The owner must release the retained claim; unfinished tasks remain on trunk."
-			return action
-		}
+	if len(p.Retained) > 0 && p.Claiming == "" {
+		action.Kind = "release_merged_claim"
+		action.Command = []string{"kit", "release", p.Retained[0].ID}
+		action.Instruction = "Release the merged claim; its work is on the trunk."
+		return action
 	}
 	if strings.HasPrefix(p.Branch, "plan/") {
 		action.Kind = "finish_plan"

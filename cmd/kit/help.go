@@ -361,18 +361,18 @@ on trunk are frozen; further changes need a new feature.
 
 Retire unbuilt work: set Dropped, record the reason in Log and commit only that doc
 when the repo has history. Keep other files untouched. Deleting a planning branch
-does not retire its doc on trunk.
+does not retire its doc on trunk. A Submitted doc that never reached the trunk can be
+dropped without a reopen; once no branch holds it, retire its id with --reservation.
 
-Refuses Submitted/legacy Shipped, already Dropped, foreign claims, ambiguous docs or
-missing status fields. A failed stamp commit exits 2 and names the file to commit.
-Drop does not release claim branches; use kit release. It reports dependent features
-whose needs: must be revised because Dropped can never satisfy them.
+Refuses an integrated Submitted/legacy Shipped doc, already Dropped, foreign claims,
+ambiguous docs or missing status fields. A failed stamp commit exits 2 and names the
+file to commit. Drop does not release claim branches; use kit release. It reports
+dependent features whose needs: must be revised because Dropped can never satisfy them.
 
---reservation releases an unused refs/kit/ids/<id> instead of changing a document.
-Refuses a doc holding the id on any branch tree, a reservation younger than the
-stalled horizon, or unreadable remote/reservation/branch evidence. Fetch missing
-objects before retrying. Deletion leases the observed ref. With no doc, record the
-reason in the PR.
+--reservation drops an id no doc holds: refs/kit/ids/<id> is rewritten to record
+"Dropped: <why>", never deleted, so the number is not handed out again. A reason is
+required. Refuses a doc holding the id on any branch tree, or unreadable remote,
+reservation or branch evidence. The rewrite leases the observed ref.
 
   kit drop 0007 "superseded by 0011's router"`,
 

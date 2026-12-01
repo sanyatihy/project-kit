@@ -76,6 +76,10 @@ type Plan struct {
 	Blocked []Item `json:"blocked"`
 	Parked  []Item `json:"parked"`
 
+	// Retained are this clone's claims on features already Submitted on the trunk: merged
+	// work whose branch nobody released, which reads as a live claim until it is.
+	Retained []Item `json:"retained,omitempty"`
+
 	// AwaitingReview is the far side of submit: work that has left its builder and
 	// arrived nowhere. Not part of the board above — none of it is claimable, and
 	// nothing here is anybody's to build.
@@ -86,6 +90,9 @@ type Plan struct {
 	Branch   string `json:"branch,omitempty"`
 	Claiming string `json:"claiming,omitempty"`
 	Checkout string `json:"checkout,omitempty"` // next handoff for the current checkout
+	// CheckoutStale says Checkout is about this trunk checkout lagging the published one,
+	// so what is free cannot be started here until it is updated.
+	CheckoutStale bool `json:"checkout_stale,omitempty"`
 
 	// Spike is the branch this checkout is on when the board is not routing it: neither
 	// a claim nor a plan round, which is what work that started without a doc looks like.
@@ -282,10 +289,6 @@ func Survey(r *Repo) Plan {
 		case f.ID == "":
 			item.WaitingOn = "no usable id: — set it to the filename's number"
 			plan.Blocked = append(plan.Blocked, item)
-		case r.mergedDraftClaim(f) != "":
-			item.ClaimedBy = r.mergedDraftClaim(f)
-			item.WaitingOn = "merged before submission; preserve unfinished tasks, then release the retained claim with kit release " + f.ID
-			plan.Blocked = append(plan.Blocked, item)
 		case (claim == "" || item.Mine) && r.PlanError(f) != nil:
 			item.WaitingOn = r.PlanError(f).Error()
 			plan.Blocked = append(plan.Blocked, item)
@@ -356,13 +359,16 @@ func Survey(r *Repo) Plan {
 				item.WaitingOn = waitingOnLanding(r, f)
 				item.Unlanded = true
 				plan.Blocked = append(plan.Blocked, item)
-			} else if why := r.foundationProblem(); why != "" {
+			} else if why := r.foundationProblem(); why != "" && r.foundationUnknown() {
+				// Offline or unreadable: whether anything is free is unknown, so nothing is
+				// offered. Where this checkout stands is reported once, below.
 				item.WaitingOn = why
 				plan.Blocked = append(plan.Blocked, item)
 			} else {
 				// Only on the free side. A feature already claimed has its own branch
 				// to collide on, and its holder is past the point this would inform.
 				item.Overlaps = r.OverlapsFor(f)
+				item.Reason = r.PausedReason(f)
 				plan.Ready = append(plan.Ready, item)
 			}
 		}
@@ -375,12 +381,31 @@ func Survey(r *Repo) Plan {
 			group[i].Task = ""
 		}
 	}
+	// Only branches this clone created: `release` refuses any other, and a printed command
+	// that refuses is worse than none. A remote-only leftover is the forge's to delete.
+	for _, f := range r.Features {
+		if !IsSubmitted(r.integratedStatuses()[f.Rel]) {
+			continue
+		}
+		for _, branch := range r.Claims(f.ID) {
+			if branch != r.HeadBranch() && r.hasRef("refs/heads/"+branch) {
+				plan.Retained = append(plan.Retained, Item{ID: f.ID, Title: f.Title, Status: f.Status, Doc: f.Rel, Branch: branch})
+				break
+			}
+		}
+	}
 	// After the work, so it reports what actually went unanswered.
 	plan.RemoteUnanswered = r.RemoteUnanswered()
 	plan.Offline = r.Offline && len(r.remotes()) > 0
 	plan.Checkout = r.checkoutHandoff(plan.Claiming)
-	if plan.Checkout == "" && plan.Claiming == "" && plan.Spike == "" && r.foundationAsked {
-		plan.Checkout = r.foundationIssue
+	// Once per checkout rather than once per feature: a stale trunk is a fact about where
+	// the reader stands, and blaming each free feature for it hid it whenever none was free.
+	if plan.Checkout == "" && plan.Claiming == "" && plan.Spike == "" && !strings.HasPrefix(plan.Branch, "plan/") {
+		asked := r.foundationAsked // a free candidate needed the answer
+		if why := r.foundationProblem(); why != "" && (asked || !r.foundationUnknown()) {
+			plan.Checkout = why
+			plan.CheckoutStale = !r.foundationUnknown()
+		}
 	}
 	plan.Guidance = guidanceFor(r, plan)
 	plan.Action = actionFor(r, plan)
@@ -430,7 +455,7 @@ func waitingOnNeeds(r *Repo, unmet []string) string {
 	}
 	var parts []string
 	if len(pending) > 0 {
-		parts = append(parts, "needs "+strings.Join(pending, ", ")+" to merge first")
+		parts = append(parts, "needs "+strings.Join(pending, ", ")+" submitted on the trunk first")
 	}
 	if len(dead) > 0 {
 		parts = append(parts, "needs "+strings.Join(dead, ", ")+
@@ -535,6 +560,8 @@ func primaryGuidance(r *Repo, plan Plan) string {
 		return "nothing is free: every feature is claimed or waiting on something. " +
 			"A claimed feature is not yours — do not work it, tick it, or help with it. " +
 			ending
+	case len(plan.Retained) > 0:
+		return "merged work still holds its claim here. Release each one listed above with kit release <id>; nothing it carries is lost."
 	// Everything open is finished and waiting, which is not the same as nothing having
 	// been planned: the entries below are plans that were built.
 	case len(plan.AwaitingReview) > 0:
@@ -548,6 +575,9 @@ func primaryGuidance(r *Repo, plan Plan) string {
 		// No command inside the sentence: guidance is wrapped for a narrow terminal,
 		// and a wrapped command is one nobody can copy. The caller prints the command
 		// on its own line.
+		if len(r.Features) > 0 {
+			return "everything planned has landed. If the operator asked for more, read docs/VISION.md and start a round; otherwise stop."
+		}
 		return "nothing is planned yet. If the operator asked for planning, read docs/VISION.md and start a round; otherwise stop."
 	}
 }

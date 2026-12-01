@@ -200,7 +200,14 @@ func (p *project) gitOut(extra []string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func TestDropReleasesAReservationNoDocHolds(t *testing.T) {
+// reservationRecord is the message on an id's reservation as the remote holds it.
+func (p *project) reservationRecord(id string) string {
+	p.t.Helper()
+	p.git("fetch", "-q", "origin", "+refs/kit/ids/"+id+":refs/kit/ids/"+id)
+	return p.gitOut(nil, "log", "-1", "--format=%B", "refs/kit/ids/"+id)
+}
+
+func TestDropRetiresAReservationNoDocHoldsAndKeepsItsNumber(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
 	// The state four ids reached: a number handed out for a round that was then cut, held
@@ -208,29 +215,58 @@ func TestDropReleasesAReservationNoDocHolds(t *testing.T) {
 	a.reserve("0009", "Ninth", 30)
 
 	a.run("drop", "0009", "--reservation", "the round was cut and pivoted into 0007").
-		ok().has("released", "0009", "Ninth")
+		ok().has("dropped", "0009", "Ninth")
 
-	if got := a.reservedIDs(); slices.Contains(got, "0009") {
-		t.Errorf("the remote still reserves %v — the number is out of circulation with "+
-			"nothing describing it", got)
+	// Retired, not deleted: the record keeps the title and gains the reason.
+	if got := a.reservationRecord("0009"); !strings.Contains(got, "0009 Ninth") ||
+		!strings.Contains(got, "Dropped: the round was cut and pivoted into 0007") {
+		t.Errorf("the reservation reads %q", got)
 	}
-	// Free means back in circulation: 0008 is the next number on disk, and 0009 is the
-	// one after it only because nothing reserves it any more.
+	if codes := a.auditCodes(); slices.Contains(codes, "orphan-reservation") {
+		t.Errorf("a retired id is still reported: %v", codes)
+	}
+	// A number is handed out once: 0008 is next on disk, and 0009 stays retired.
 	a.run("new", "Eighth").ok().has("0008-eighth.md")
-	a.run("new", "Ninth").ok().has("0009-ninth.md")
+	a.run("new", "Tenth").ok().has("0010-tenth.md")
 }
 
-func TestDropRefusesAReservationYoungerThanTheHorizon(t *testing.T) {
+func TestDropRetiresAFreshReservationAtOnce(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
-	a.reserve("0009", "Ninth", 1)
+	a.reserve("0009", "Ninth", 0)
 
-	// A reservation made a moment ago is an ordinary draft being written somewhere else,
-	// and a release that fires on those hands out a number two people are using.
-	a.run("drop", "0009", "--reservation", "looks unused").fails(2).errHas("draft in flight")
+	// Retiring frees no number, so there is no horizon to wait out: the moment a draft is
+	// cut is the moment its reason is known.
+	a.run("drop", "0009", "--reservation", "cut in review").ok()
+	a.run("drop", "0009", "--reservation", "again").fails(2).errHas("already dropped", "cut in review")
+}
 
-	if got := a.reservedIDs(); !slices.Contains(got, "0009") {
-		t.Errorf("the remote holds %v — the reservation was released anyway", got)
+func TestDropRefusesToRetireAnIDWithoutAReason(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.reserve("0009", "Ninth", 30)
+	a.run("drop", "0009", "--reservation").fails(2).errHas("say why")
+}
+
+func TestAnUnmergedSubmissionCanBeDroppedWithoutAReopen(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.reserve("0008", "Gadget", 30)
+	trunk := a.headBranch()
+	a.git("switch", "-q", "-c", "0008-gadget")
+	feature(a, "0008", "gadget", "Gadget", "Submitted", "- [x] Built")
+	a.commitAll("Submit 0008")
+
+	// Submitted, but never integrated: not history yet, so no reopen is needed to drop it.
+	a.run("drop", "0008", "premise disproven").ok()
+
+	// Once the branch is gone, the printed fix retires the id.
+	a.git("switch", "-q", trunk)
+	a.git("branch", "-q", "-D", "0008-gadget")
+	a.run("audit").ok().has("orphan-reservation", `kit drop 0008 --reservation`)
+	a.run("drop", "0008", "--reservation", "premise disproven").ok()
+	if codes := a.auditCodes(); slices.Contains(codes, "orphan-reservation") {
+		t.Errorf("the retired id is still reported: %v", codes)
 	}
 }
 
@@ -260,5 +296,5 @@ func TestDropSaysWhenAnIDIsFreeAlready(t *testing.T) {
 
 	// No doc and no reservation. The old answer was "no feature 0009", which reads as a
 	// typo rather than as the number already being available.
-	a.run("drop", "0009", "--reservation", "tidying").fails(2).errHas("free already")
+	a.run("drop", "0009", "--reservation", "tidying").fails(2).errHas("holds no reservation")
 }

@@ -379,10 +379,10 @@ func TestClaimRequiresTheLatestPublishedFoundation(t *testing.T) {
 	b.write("foundation.txt", "merged foundation")
 	b.commitAll("extend the foundation")
 	b.git("push", "origin", "HEAD")
-	a.run("next").ok().has("blocked", "checkout is behind")
-	a.run("claim", "0007").fails(2).errHas("published trunk")
+	a.run("next").ok().has("free once this checkout is current", "has commits this clone has not fetched").lacks("blocked")
+	a.run("claim", "0007").fails(2).errHas("has not fetched", "git fetch")
 	a.git("fetch", "origin")
-	a.run("claim", "0007").fails(2).errHas("published trunk")
+	a.run("claim", "0007").fails(2).errHas("1 commit behind origin/main", "git pull --ff-only")
 	a.git("pull", "--ff-only", "origin", "main")
 	a.run("claim", "0007").ok()
 	if !a.claimWorktree("work/0007").exists("foundation.txt") {
@@ -398,7 +398,7 @@ func TestUnmergedSubmissionCannotSatisfyNeeds(t *testing.T) {
 	w.write("docs/features/0007-widget.md", doc("0007", "Widget", "Draft", "", "- [x] Build"))
 	submitting(w, "0007").ok()
 	w.write("docs/features/0008-dependent.md", doc("0008", "Dependent", "Draft", "needs: 0007", "- [x] Use widget"))
-	w.run("next").ok().has("needs 0007 to merge first")
+	w.run("next").ok().has("needs 0007 submitted on the trunk first")
 	submitting(w, "0008").fails(2).errHas("not integrated")
 }
 
