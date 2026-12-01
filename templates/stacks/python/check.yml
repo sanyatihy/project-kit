@@ -41,8 +41,8 @@ jobs:
 
       - run: make check
 
-      # Go only builds the kit. The pin is the version that generated this file; kit init
-      # moves it on upgrade.
+      # Go only builds the kit, pinned at the release that generated this file. Bump
+      # it when the project upgrades the kit.
       - uses: actions/setup-go@v6
         with:
           go-version: stable

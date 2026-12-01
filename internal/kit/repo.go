@@ -131,9 +131,6 @@ type Repo struct {
 	integratedAsked bool
 	foundationAsked bool
 	foundationIssue string
-	checkoutPlaced  bool // the foundation issue is where this checkout stands, not what is unknown
-	trunkLagged     bool // the foundation issue is a trunk checkout lagging the published trunk
-	trunkBehindOnly bool // and the lag is behind-only, so git pull --ff-only fixes it
 	headDocs        map[string]string
 	headDocsAsked   bool
 

@@ -248,66 +248,25 @@ func TestDropRefusesToRetireAnIDWithoutAReason(t *testing.T) {
 	a.run("drop", "0009", "--reservation").fails(2).errHas("say why")
 }
 
-func TestDroppingAnUnmergedSubmissionRetiresItsID(t *testing.T) {
+func TestAnUnmergedSubmissionCanBeDroppedWithoutAReopen(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
-	a.reserve("0008", "Gadget", 0)
+	a.reserve("0008", "Gadget", 30)
 	trunk := a.headBranch()
 	a.git("switch", "-q", "-c", "0008-gadget")
 	feature(a, "0008", "gadget", "Gadget", "Submitted", "- [x] Built")
 	a.commitAll("Submit 0008")
 
 	// Submitted, but never integrated: not history yet, so no reopen is needed to drop it.
-	a.run("drop", "0008", "premise disproven").ok().has("reservation records the drop")
-	if got := a.reservationRecord("0008"); !strings.Contains(got, "Dropped: premise disproven") {
-		t.Errorf("the reservation reads %q", got)
-	}
+	a.run("drop", "0008", "premise disproven").ok()
+
+	// Once the branch is gone, the printed fix retires the id.
 	a.git("switch", "-q", trunk)
 	a.git("branch", "-q", "-D", "0008-gadget")
+	a.run("audit").ok().has("orphan-reservation", `kit drop 0008 --reservation`)
+	a.run("drop", "0008", "--reservation", "premise disproven").ok()
 	if codes := a.auditCodes(); slices.Contains(codes, "orphan-reservation") {
-		t.Errorf("deleting the dropped branch left an orphan: %v", codes)
-	}
-}
-
-func TestReleasingAPlanningRoundRetiresTheIDsOnlyItHeld(t *testing.T) {
-	t.Parallel()
-	a, _ := twoAgents(t)
-	trunk := a.headBranch()
-	a.git("switch", "-q", "-c", "plan/round")
-	a.run("new", "Alpha").ok().has("0008-alpha.md")
-	a.commitAll("the round")
-	a.git("push", "-q", "origin", "plan/round")
-
-	a.run("release", "plan/round", "the operator cut the round").fails(2).errHas("release it from a trunk checkout")
-	a.git("switch", "-q", trunk)
-	a.run("release", "plan/round", "the operator cut the round").ok().has("released", "plan/round", "retired", "0008")
-
-	if a.resolves("refs/heads/plan/round") || strings.Contains(a.gitOut(nil, "ls-remote", "origin", "plan/round"), "plan/round") {
-		t.Error("the round survived its release")
-	}
-	if got := a.reservationRecord("0008"); !strings.Contains(got, "Dropped: round plan/round abandoned: the operator cut the round") {
-		t.Errorf("the reservation reads %q", got)
-	}
-}
-
-func TestFinishingARoundRetiresTheDraftsDeletedFromIt(t *testing.T) {
-	t.Parallel()
-	a, _ := twoAgents(t)
-	a.run("start", "--plan", "next round").ok()
-	a.run("new", "Alpha").ok().has("0008-alpha.md")
-	a.run("new", "Beta").ok().has("0009-beta.md")
-	feature(a, "0008", "alpha", "Alpha", "Draft", "- [ ] Build alpha")
-	feature(a, "0009", "beta", "Beta", "Draft", "- [ ] Build beta")
-	a.commitAll("draft both")
-	a.git("rm", "-q", "docs/features/0009-beta.md")
-	a.commitAll("fold beta into alpha")
-
-	a.run("finish").ok().has("retired: 0009")
-	if got := a.reservationRecord("0009"); !strings.Contains(got, "Dropped: deleted from plan/next-round before review") {
-		t.Errorf("the reservation reads %q", got)
-	}
-	if got := a.reservationRecord("0008"); strings.Contains(got, "Dropped") {
-		t.Errorf("the surviving draft's id was retired: %q", got)
+		t.Errorf("the retired id is still reported: %v", codes)
 	}
 }
 

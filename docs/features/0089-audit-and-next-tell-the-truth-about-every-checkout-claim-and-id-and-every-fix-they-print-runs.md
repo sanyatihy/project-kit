@@ -78,7 +78,7 @@ Files: `internal/kit/audit.go`, `internal/kit/handoff.go`, `internal/kit/next.go
 - [x] A reserved id is retired with its reason instead of deleted, and an unmerged submission can be dropped without a reopen
 - [x] Plan prose is judged when it is published, and next lists retained merged claims
 - [x] Generated CI runs the pinned kit audit --strict, and TECH, help, the protocol and BACKLOG match
-- [ ] Review: the round-release, auto-retire and pin-refresh paths are gone, and trunk lag is one pure count instead of three flags
+- [x] Review: the round-release, auto-retire and pin-refresh paths are gone, and trunk lag is one pure count instead of three flags
 
 ## Log
 

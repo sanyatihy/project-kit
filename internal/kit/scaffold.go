@@ -277,14 +277,8 @@ func Init(templates fs.FS, root, stack, forge, kitVersion string) (*Result, erro
 		return nil, err
 	}
 	linkProtocolAlias(root, res)
-	if err := refreshKitPin(root, kitVersion, res); err != nil {
-		return nil, err
-	}
 	return res, nil
 }
-
-// kitPinRe is the one line of a generated pipeline the kit owns: the version it installs.
-var kitPinRe = regexp.MustCompile(`(github\.com/sanyatihy/project-kit/cmd/kit@)([A-Za-z0-9._+-]+)`)
 
 // kitPin is what a pipeline installs: the release that generated it, or the newest
 // release for a development build, which has no version a module proxy can resolve.
@@ -298,42 +292,6 @@ func kitPin(version string) string {
 // releaseRe is a tagged release. A pseudo-version or a dirty build names a commit no
 // proxy may have, so neither is ever written into a pipeline.
 var releaseRe = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
-
-// refreshKitPin moves the pin in a pipeline the kit generated to this release, so the
-// audit CI runs is the audit the agents run. Nothing else in those files is touched, and
-// a development build moves nothing.
-func refreshKitPin(root, version string, res *Result) error {
-	if !releaseRe.MatchString(version) {
-		return nil
-	}
-	seen := map[string]bool{}
-	for _, forges := range ciLayout {
-		for _, pair := range forges {
-			if seen[pair[1]] {
-				continue
-			}
-			seen[pair[1]] = true
-			dest := filepath.Join(root, pair[1])
-			info, err := os.Lstat(dest)
-			if err != nil || !info.Mode().IsRegular() {
-				continue
-			}
-			raw, err := os.ReadFile(dest)
-			if err != nil {
-				return err
-			}
-			updated := kitPinRe.ReplaceAllString(string(raw), "${1}"+version)
-			if updated == string(raw) {
-				continue
-			}
-			if err := replaceFile(dest, updated); err != nil {
-				return err
-			}
-			res.Refreshed = append(res.Refreshed, pair[1]+" (kit pinned at "+version+")")
-		}
-	}
-	return nil
-}
 
 // linkProtocolAlias points CLAUDE.md at AGENTS.md, because the kit reads a protocol from
 // either name and wrote only the first: an agent that reads the second found nothing

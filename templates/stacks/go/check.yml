@@ -38,7 +38,7 @@ jobs:
 
       - run: make check
 
-      # The kit version that generated this file; kit init moves the pin on upgrade.
+      # The kit release that generated this file. Bump it when the project upgrades the kit.
       - run: go install github.com/sanyatihy/project-kit/cmd/kit@{{kitversion}}
 
       - run: kit audit --strict

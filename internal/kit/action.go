@@ -41,7 +41,7 @@ func actionFor(r *Repo, p Plan) *NextAction {
 	if p.CheckoutStale {
 		action.Kind = "resolve_blocker"
 		action.Instruction = p.Checkout
-		if r.trunkBehindOnly {
+		if r.behindOnly() {
 			action.Kind = "update_trunk"
 			action.Command = []string{"git", "pull", "--ff-only"}
 		}

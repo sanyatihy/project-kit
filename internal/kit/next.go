@@ -359,7 +359,7 @@ func Survey(r *Repo) Plan {
 				item.WaitingOn = waitingOnLanding(r, f)
 				item.Unlanded = true
 				plan.Blocked = append(plan.Blocked, item)
-			} else if why := r.foundationProblem(); why != "" && !r.checkoutPlaced {
+			} else if why := r.foundationProblem(); why != "" && r.foundationUnknown() {
 				// Offline or unreadable: whether anything is free is unknown, so nothing is
 				// offered. Where this checkout stands is reported once, below.
 				item.WaitingOn = why
@@ -402,9 +402,9 @@ func Survey(r *Repo) Plan {
 	// the reader stands, and blaming each free feature for it hid it whenever none was free.
 	if plan.Checkout == "" && plan.Claiming == "" && plan.Spike == "" && !strings.HasPrefix(plan.Branch, "plan/") {
 		asked := r.foundationAsked // a free candidate needed the answer
-		if why := r.foundationProblem(); why != "" && (asked || r.trunkLagged) {
+		if why := r.foundationProblem(); why != "" && (asked || !r.foundationUnknown()) {
 			plan.Checkout = why
-			plan.CheckoutStale = r.trunkLagged
+			plan.CheckoutStale = !r.foundationUnknown()
 		}
 	}
 	plan.Guidance = guidanceFor(r, plan)

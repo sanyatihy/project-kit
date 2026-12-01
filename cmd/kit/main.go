@@ -153,9 +153,6 @@ func runFinish(args []string) int {
 			fmt.Printf("gate: skipped — only the feature doc's prose changed since %s, where the gate passed\n", result.GateSkipped[:min(12, len(result.GateSkipped))])
 		}
 		fmt.Printf("pr_title: %s\nbase: %s\nbranch: %s\ncandidate: %s\npublished: %t\n%s\n", result.PRTitle, result.Base, result.Branch, result.Candidate, result.Published, result.Next)
-		if len(result.Retired) > 0 {
-			fmt.Printf("retired: %s — deleted from the round, so their reservations record why\n", strings.Join(result.Retired, ", "))
-		}
 	}
 	return 0
 }
@@ -360,13 +357,6 @@ func runDrop(args []string) int {
 	if res.Commit != "" {
 		fmt.Printf("  commit   %s — the status is committed, not left in the tree\n", res.Commit)
 	}
-	if res.Retired {
-		fmt.Printf("  the doc never reached the trunk, so its reservation records the drop too\n")
-	}
-	if res.RetireErr != "" {
-		fmt.Printf("\n  the reservation could not record the drop: %s\n", res.RetireErr)
-		fmt.Printf("  once this branch is gone: kit drop %s --reservation \"<why>\"\n", id)
-	}
 	if why == "" {
 		fmt.Printf("\n  no reason recorded — say why in ## Log, or the next person\n")
 		fmt.Printf("  cannot tell a rejected plan from a forgotten one\n")
@@ -385,29 +375,6 @@ func runDrop(args []string) int {
 		fmt.Printf("\n  still claimed by %s — delete it, or the board shows work\n",
 			strings.Join(res.Claims, " and "))
 		fmt.Printf("  nobody is doing\n")
-	}
-	fmt.Printf("\nnext:\n  kit next\n\n")
-	return 0
-}
-
-// releaseRound abandons an unmerged planning round and retires the ids it reserved.
-func releaseRound(branch, why string) int {
-	repo, err := kit.Open(kit.ProjectRoot("."))
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "kit release: %v\n", err)
-		return 2
-	}
-	res, err := kit.ReleaseRound(repo, branch, why)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "kit release: %v\n", err)
-		return 2
-	}
-	fmt.Printf("\n  released  %s (was %s; git branch %s %s restores it)\n", res.Branch, res.Tip[:min(12, len(res.Tip))], res.Branch, res.Tip)
-	if res.Remote != "" {
-		fmt.Printf("  deleted   %s/%s\n", res.Remote, res.Branch)
-	}
-	if len(res.Retired) > 0 {
-		fmt.Printf("  retired   %s — the reason is on each reservation\n", strings.Join(res.Retired, ", "))
 	}
 	fmt.Printf("\nnext:\n  kit next\n\n")
 	return 0
@@ -717,9 +684,6 @@ func runRelease(args []string) int {
 	fs := newFlagSet("release", args)
 	discard := fs.Bool("discard", false, "discard this clone’s committed work and surrender its claim; uncommitted work is preserved")
 	rest := parseArgs(fs, args)
-	if len(rest) >= 1 && strings.HasPrefix(rest[0], "plan/") {
-		return releaseRound(rest[0], strings.Join(rest[1:], " "))
-	}
 	if len(rest) != 1 {
 		fmt.Fprintf(os.Stderr, "kit release: need one feature id\n\n%s\n", commandHelp["release"])
 		return 2

@@ -2,6 +2,7 @@ package kit
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -59,10 +60,37 @@ func (r *Repo) readFoundationProblem() string {
 		return "cannot read the published trunk — run git fetch, then kit next"
 	}
 	if branch := r.HeadBranch(); branch != "" && !r.isTrunk(branch) {
-		r.checkoutPlaced = true
 		return "this checkout is on " + branch + ", not the trunk — run kit start from an updated trunk checkout"
 	}
 	return r.trunkLagProblem(ref)
+}
+
+// trunkLag counts the commits HEAD lacks from ref and carries beyond it; ok is false when
+// this clone has not fetched ref.
+func (r *Repo) trunkLag(ref string) (behind, ahead int, ok bool) {
+	counts := strings.Fields(r.git("rev-list", "--left-right", "--count", ref+"...HEAD"))
+	if len(counts) != 2 {
+		return 0, 0, false
+	}
+	behind, errB := strconv.Atoi(counts[0])
+	ahead, errA := strconv.Atoi(counts[1])
+	return behind, ahead, errB == nil && errA == nil
+}
+
+// foundationUnknown is the state in which nothing can be offered as free: offline, or the
+// published trunk unreadable. Every other foundation problem is where this checkout stands.
+func (r *Repo) foundationUnknown() bool {
+	return (r.Offline && len(r.remotes()) > 0) || (r.HasHistory() && r.integrationRef() == "")
+}
+
+// behindOnly reports a checkout that git pull --ff-only brings current.
+func (r *Repo) behindOnly() bool {
+	ref := r.integrationRef()
+	if ref == "" {
+		return false
+	}
+	behind, ahead, ok := r.trunkLag(ref)
+	return ok && behind > 0 && ahead == 0
 }
 
 // trunkLagProblem says how a trunk checkout differs from the published trunk, with
@@ -73,30 +101,23 @@ func (r *Repo) trunkLagProblem(ref string) string {
 	if remote, err := pickRemote(r); err == nil && remote != "" && !r.Offline {
 		published = remote + "/" + published
 	}
-	out, err := r.gitRun("rev-list", "--left-right", "--count", ref+"...HEAD")
-	counts := strings.Fields(out)
-	r.checkoutPlaced = true
-	if err != nil || len(counts) != 2 {
-		r.trunkLagged = true
-		return published + " has commits this clone has not fetched — run git fetch, then git pull --ff-only, then kit next"
-	}
-	behind, ahead := counts[0], counts[1]
-	r.trunkLagged = behind != "0" || ahead != "0"
+	behind, ahead, ok := r.trunkLag(ref)
 	switch {
-	case ahead != "0":
-		return fmt.Sprintf("this checkout has %s %s does not (and is %s behind) — move them to a branch of their own, then update this checkout from %s", commitCount(ahead), published, behind, published)
-	case behind != "0":
-		r.trunkBehindOnly = true
+	case !ok:
+		return published + " has commits this clone has not fetched — run git fetch, then git pull --ff-only, then kit next"
+	case ahead > 0:
+		return fmt.Sprintf("this checkout has %s %s does not (and is %d behind) — move them to a branch of their own, then update this checkout from %s", commitCount(ahead), published, behind, published)
+	case behind > 0:
 		return fmt.Sprintf("checkout is %s behind %s — run git pull --ff-only, then kit next", commitCount(behind), published)
 	}
 	return ""
 }
 
-func commitCount(n string) string {
-	if n == "1" {
+func commitCount(n int) string {
+	if n == 1 {
 		return "1 commit"
 	}
-	return n + " commits"
+	return strconv.Itoa(n) + " commits"
 }
 
 func (r *Repo) checkoutHandoff(id string) string {

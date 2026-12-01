@@ -139,9 +139,8 @@ belong to the agent runner, not kit.
   rewrites its ref to a commit whose body carries `Dropped: <why>`, leasing the observed
   tip; the ref is never deleted, so the number is never handed out again and needs no
   age horizon. A doc on any branch tree refuses it. Deleted or reverted historical docs
-  alone do not hold an id. `drop` on a doc absent from the trunk, Submitted or not, also
-  retires its id. `release plan/<round>` and a planning `finish` retire ids whose docs
-  the round added and no branch still holds.
+  alone do not hold an id. A Submitted doc absent from the trunk can be dropped without a
+  reopen.
 - New claims use `work/<id>`, independent of title and filename. Legacy filename branches
   remain valid claims and prevent a second acquisition. Writers upgrade together.
 - Acquisition pushes a unique empty receipt commit. `refs/kit/claims/<id>` preserves the
@@ -263,8 +262,7 @@ belong to the agent runner, not kit.
   docs-only init ignores editor and OS debris. Deployment scaffolding is excluded.
 - Generated CI runs `make check`, then installs the kit at the release that generated it
   and runs `kit audit --strict` over a full-history checkout. A development or dirty
-  build pins `@latest`. Init moves the pin in an existing generated pipeline to its own
-  release and touches nothing else in the file.
+  build pins `@latest`. The pin is bumped by hand, like the linter's.
 - Templates cannot be valid Go packages or nested modules: use gomod, gitignore and
   main.go.tmpl. Embed from assets.go because go:embed cannot reach a parent directory.
 - Frontmatter closes only on a line exactly `---`; writes stay inside it. Trailing comments

@@ -34,8 +34,8 @@ check:
     - uv sync --locked
     - make check
 
-# Go only builds the kit. The pin is the version that generated this file; kit init
-# moves it on upgrade.
+# Go only builds the kit, pinned at the release that generated this file. Bump it
+# when the project upgrades the kit.
 audit:
   stage: check
   image: golang:{{goversion}}

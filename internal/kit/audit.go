@@ -497,7 +497,7 @@ func checkoutStale(s *repoState) []Finding {
 	why := s.r.trunkLagProblem(ref)
 	// A detached HEAD ahead of the trunk is a candidate under test — CI's merge ref — not
 	// a stale checkout.
-	if why == "" || (s.r.HeadBranch() == "" && !s.r.trunkBehindOnly) {
+	if why == "" || (s.r.HeadBranch() == "" && !s.r.behindOnly()) {
 		return nil
 	}
 	problem, fix, _ := strings.Cut(why, " — ")
@@ -1276,12 +1276,10 @@ func docLong(s *docState) []Finding {
 				"write one bullet per decision, with each rejected option in a clause"))
 		}
 	}
-	if _, total := s.f.TaskCount(); total > maxTasks {
-		if _, was := CountTasks(trunkSections["Tasks"]); !onTrunk || was <= maxTasks {
-			out = append(out, finding(checkDocLong, s.at,
-				fmt.Sprintf("%s: ## Tasks holds %d boxes", s.f.Name(), total),
-				"split independent outcomes into features of their own, or group boxes by outcome"))
-		}
+	if _, total := s.f.TaskCount(); total > maxTasks && changed("Tasks") {
+		out = append(out, finding(checkDocLong, s.at,
+			fmt.Sprintf("%s: ## Tasks holds %d boxes", s.f.Name(), total),
+			"split independent outcomes into features of their own, or group boxes by outcome"))
 	}
 	if leftoverGuidance(raw) {
 		out = append(out, finding(checkDocLong, s.at,

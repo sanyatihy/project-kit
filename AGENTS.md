@@ -123,8 +123,7 @@ Plan when asked. For work that began without a plan, use the spike route below.
 12. Discovered work becomes a task box, a new feature, or a BACKLOG entry. Append a box
     unless it blocks the work below. Revise an incorrect task in its own commit with
     the reason in Log; never silently delete unfinished work.
-13. Use `kit drop <id> "<why>"` for a plan that should not be built, and `kit release
-    plan/<round> "<why>"` for a round abandoned before review. Use `kit release
+13. Use `kit drop <id> "<why>"` for a plan that should not be built. Use `kit release
     <id>` to surrender untouched work. To pause work with changes, run `kit pause
     "<why>"`: it commits the tree, records the reason, pushes and names what remains,
     keeping the claim. Then open the pull request unfinished.

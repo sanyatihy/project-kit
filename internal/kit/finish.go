@@ -22,8 +22,6 @@ type Handoff struct {
 	// GateSkipped names the commit a passing gate ran on, when only the feature doc's
 	// prose changed since it.
 	GateSkipped string `json:"gate_skipped,omitempty"`
-	// Retired names the ids a planning round reserved and then deleted, now dropped.
-	Retired []string `json:"retired,omitempty"`
 }
 
 // Finish binds gates and review publication to the candidate actually checked.
@@ -270,15 +268,7 @@ func finishPlan(r *Repo, protocol string, today time.Time) (*Handoff, error) {
 	if err := finishAudit(r, protocol, today, "", published...); err != nil {
 		return nil, err
 	}
-	handoff, err := publishHandoff(r, "Plan: "+intent.Outcome)
-	if err != nil {
-		return nil, err
-	}
-	// A draft deleted from its own round before review leaves a reservation nothing holds.
-	// Dropping it in the round would publish a Dropped plan for approval, so deletion is the
-	// exit, and this is where the id gets its reason.
-	handoff.Retired = r.retireUnheld(r.roundIDs(intent.Base, "HEAD"), "deleted from "+r.HeadBranch()+" before review")
-	return handoff, nil
+	return publishHandoff(r, "Plan: "+intent.Outcome)
 }
 
 func planningPath(path string, initial bool, root string) bool {

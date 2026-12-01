@@ -35,6 +35,6 @@ check:
   script:
     - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
     - make check
-    # The kit version that generated this file; kit init moves the pin on upgrade.
+    # The kit release that generated this file. Bump it when the project upgrades the kit.
     - go install github.com/sanyatihy/project-kit/cmd/kit@{{kitversion}}
     - kit audit --strict

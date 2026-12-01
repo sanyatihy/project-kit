@@ -3,8 +3,6 @@ package kit
 import (
 	"fmt"
 	"os"
-	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -17,11 +15,6 @@ type DropResult struct {
 	Claims     []string // branches still named after the doc, which nothing here deletes
 	Dependants []string // features declaring this id in needs:, which nothing here edits
 	Commit     string   // the commit the status landed in, empty when there is no history to commit onto
-	// Retired is set when the doc never reached the trunk, so its reservation now records
-	// the drop too: deleting the branch afterwards leaves no orphan behind.
-	Retired bool
-	// RetireErr is why that could not happen; the drop itself still stands.
-	RetireErr string
 }
 
 // Drop retires a feature that will not be built.
@@ -48,10 +41,9 @@ func Drop(r *Repo, id, why string, today time.Time) (*DropResult, error) {
 	// submission is history yet. Unknown integration counts as integrated.
 	statuses := r.integratedStatuses()
 	_, onTrunk := statuses[target.Rel]
-	unmerged := statuses != nil && !onTrunk
 	switch target.Status {
 	case StatusSubmitted, StatusLegacyShipped:
-		if !unmerged {
+		if statuses == nil || onTrunk {
 			return nil, fmt.Errorf("%s is Submitted — it is frozen history, not a plan to retire",
 				target.Name())
 		}
@@ -102,17 +94,6 @@ func Drop(r *Repo, id, why string, today time.Time) (*DropResult, error) {
 			return nil, fmt.Errorf("%s is stamped Dropped in %s, and committing it failed:\n%v\n"+
 				"commit that file yourself — the feature is retired only once the commit exists",
 				target.Name(), target.Rel, err)
-		}
-	}
-	if unmerged && why != "" {
-		if remote, err := pickRemote(r); err == nil && remote != "" {
-			if held, fresh := reservationFor(r, target.ID); fresh && held != nil && held.Retired == "" {
-				if err := retireReservation(r, remote, held, why); err != nil {
-					res.RetireErr = err.Error()
-				} else {
-					res.Retired = true
-				}
-			}
 		}
 	}
 	return res, nil
@@ -252,121 +233,4 @@ func appendLog(body, entry string) string {
 		return logged
 	}
 	return strings.TrimRight(body, "\n") + "\n\n## Log\n" + entry + "\n"
-}
-
-// roundIDs lists the ids whose docs a range of commits added, in id order.
-func (r *Repo) roundIDs(base, tip string) []string {
-	dir := "docs/features"
-	if r.FeaturesDir != "" {
-		dir = r.Rel(r.FeaturesDir)
-	}
-	out, err := r.gitRun("log", "--diff-filter=A", "--name-only", "-z", "--format=", base+".."+tip, "--", dir+"/")
-	if err != nil {
-		return nil
-	}
-	seen := map[string]bool{}
-	var ids []string
-	for _, path := range gitPaths(out) {
-		if m := idPrefixRe.FindStringSubmatch(filepath.Base(path)); m != nil && !seen[m[1]] {
-			seen[m[1]] = true
-			ids = append(ids, m[1])
-		}
-	}
-	sort.Strings(ids)
-	return ids
-}
-
-// retireUnheld records why on every open reservation among ids whose doc no branch holds,
-// and answers the ids it retired. Best effort: an id it cannot read or retire is left for
-// orphan-reservation, which names the command.
-func (r *Repo) retireUnheld(ids []string, why string) []string {
-	remote, err := pickRemote(r)
-	if err != nil || remote == "" || len(ids) == 0 {
-		return nil
-	}
-	var retired []string
-	for _, id := range ids {
-		held, fresh := reservationFor(r, id)
-		if !fresh || held == nil || held.Retired != "" {
-			continue
-		}
-		if branches, err := r.DocBranches(id); err != nil || len(branches) > 0 {
-			continue
-		}
-		if retireReservation(r, remote, held, why) == nil {
-			retired = append(retired, id)
-		}
-	}
-	return retired
-}
-
-// RoundReleased is a planning round given up before review.
-type RoundReleased struct {
-	Branch  string
-	Tip     string   // where the round's branch pointed, so it can be restored
-	Remote  string   // "" when the round was never published
-	Retired []string // ids whose docs lived only on the round
-}
-
-// ReleaseRound abandons an unmerged planning round: its branch goes on both sides and the
-// ids it reserved are retired with the reason, rather than left as orphans for an audit to
-// report on every later run.
-func ReleaseRound(r *Repo, branch, why string) (*RoundReleased, error) {
-	if !strings.HasPrefix(branch, "plan/") || !safeRef(branch) {
-		return nil, fmt.Errorf("%s is not a planning round", branch)
-	}
-	if strings.TrimSpace(why) == "" {
-		return nil, fmt.Errorf("say why the round is abandoned: its ids record the reason")
-	}
-	if r.HeadBranch() == branch {
-		return nil, fmt.Errorf("this checkout is on %s; release it from a trunk checkout", branch)
-	}
-	remote, err := pickRemote(r)
-	if err != nil {
-		return nil, err
-	}
-	local := r.hasRef("refs/heads/" + branch)
-	tip := ""
-	if local {
-		tip = strings.TrimSpace(r.git("rev-parse", "refs/heads/"+branch))
-	}
-	remoteTip, published := "", false
-	if remote != "" {
-		if _, ok := r.remoteHeads(); !ok {
-			return nil, fmt.Errorf("remote branches are unreadable; reconnect before releasing a round")
-		}
-		remoteTip, published = r.remoteTip(remote, branch)
-	}
-	if !local && !published {
-		return nil, fmt.Errorf("no round %s here or on the remote", branch)
-	}
-	if tip == "" {
-		tip = remoteTip
-	}
-	trunk := r.trunkRef()
-	if trunk == "" {
-		return nil, fmt.Errorf("cannot read the trunk, so the round's own docs cannot be told apart")
-	}
-	if r.reaches(tip, trunk) {
-		return nil, fmt.Errorf("%s has merged; its docs are on the trunk — drop them with kit drop", branch)
-	}
-	ids := r.roundIDs(trunk, tip)
-	res := &RoundReleased{Branch: branch, Tip: tip}
-	if published {
-		if _, err := r.gitRun("push", "--porcelain", "--force-with-lease=refs/heads/"+branch+":"+remoteTip, remote, ":refs/heads/"+branch); err != nil {
-			return nil, err
-		}
-		res.Remote = remote
-	}
-	if local {
-		if _, err := r.gitRun("branch", "-D", branch); err != nil {
-			return nil, fmt.Errorf("%s is gone from %s but not from here: %w", branch, remote, err)
-		}
-	}
-	fresh, err := Open(r.Root)
-	if err != nil {
-		return res, err
-	}
-	res.Retired = fresh.retireUnheld(ids, "round "+branch+" abandoned: "+why)
-	return res, nil
 }

@@ -33,8 +33,7 @@ Commands:
   kit harvest <title...> --box "..." | --nothing "<what it showed>"
                                       give an existing spike a doc and a commit
   kit claim <id>                      the claim step of kit start <id>, alone
-  kit release <id> [--discard] | plan/<round> "<why>"
-                                      give a claim or an unmerged round back
+  kit release <id> [--discard]        give a claim back: delete the branch, both sides
   kit block <id> "<question>"         park a decision only a human can make
   kit pause "<why>"                   set this checkout's work down, keeping the claim
   kit submit <id>                     the stamp step of kit finish, alone; runs no gate
@@ -266,7 +265,6 @@ Kit does not pull into the checkout for you. Never delete another agent's claim.
   kit claim 7                    # ids accept the short spelling`,
 
 	"release": `kit release <id> [--discard]
-kit release plan/<round> "<why>"
 
 Surrender this clone's claim: delete its remote branch, then local branch and the
 worktree kit created. Run from outside that worktree. Current and custom worktrees are preserved as detached snapshots. A cleanup
@@ -276,10 +274,6 @@ Refuses while the branch carries any unmerged commit or uncommitted file. Stoppi
 situations and only one of them is this: work worth nothing, and work worth keeping.
 For the second, push the branch and open the pull request unfinished, saying why there
 — the doc travels with the branch, so the record lands when it merges.
-
-A plan/<round> argument abandons an unmerged planning round from a trunk checkout:
-its branch is deleted on both sides, the tip is printed so it can be restored, and
-every id whose doc lived only on the round is retired with the reason.
 
   0  the claim is gone and the feature is free for anyone to claim
   2  it could not run: no such feature, nothing claims it, two branches claim it,
@@ -367,8 +361,8 @@ on trunk are frozen; further changes need a new feature.
 
 Retire unbuilt work: set Dropped, record the reason in Log and commit only that doc
 when the repo has history. Keep other files untouched. Deleting a planning branch
-does not retire its doc on trunk. A doc that never reached the trunk, Submitted or
-not, can be dropped, and its reservation records the reason too.
+does not retire its doc on trunk. A Submitted doc that never reached the trunk can be
+dropped without a reopen; once no branch holds it, retire its id with --reservation.
 
 Refuses an integrated Submitted/legacy Shipped doc, already Dropped, foreign claims,
 ambiguous docs or missing status fields. A failed stamp commit exits 2 and names the
