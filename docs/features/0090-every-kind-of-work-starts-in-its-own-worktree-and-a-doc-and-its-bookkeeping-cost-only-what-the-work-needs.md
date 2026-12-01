@@ -49,9 +49,8 @@ The operator decided that a no-doc route belongs in the kit.
 - **Upgrades travel on the route.**
   - `protocol-stale` and `inbox-retired` print `kit start --work "Refresh the kit protocol"`,
     `kit init .`, `kit finish`.
-  - `init` deletes a retired INBOX, `features/README.md` or `features/TEMPLATE.md` whose
-    content hashes to a version the kit shipped, and names the refs it pushes.
-  - A new `retired-file` check reports an edited copy.
+  - A new `retired-file` check reports `features/README.md` or `features/TEMPLATE.md` an
+    older kit wrote, and its fix names the same route. `init` names the refs it pushes.
 - **One route in the protocol.** Steps 5, 6, 8 and 16 name `kit start` and `kit finish` only.
   `claim`, `submit` and the manual sequence stay in `kit help`. Harvest's Log comment says
   Log records plan changes.
@@ -74,3 +73,4 @@ Files: `internal/kit/start.go`, `internal/kit/claim.go`, `internal/kit/harvest.g
 
 - 2026-12-01 — folded 0092 (worktrees), 0093 (no-doc route), 0094 (bookkeeping) and 0095's upgrade half in: they redefine the same start → finish path and could not be reviewed apart.
 - 2026-12-01 — the board does not list pushed spikes: with no doc, a squash-merged spike is indistinguishable from an unmerged one, so it would sit as awaiting review for ever. Its pull request is the record.
+- 2026-12-01 — `init` deletes no retired file: two projects hold four of them, and embedding the hash of every version the kit ever shipped costs more than one refresh PR deleting them by hand.
