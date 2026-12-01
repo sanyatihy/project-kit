@@ -320,6 +320,8 @@ func TestHarvestedSubmissionIsVisibleBeforeItsDocReachesTrunk(t *testing.T) {
 	a, b := twoAgents(t)
 	a.git("switch", "-c", "spike/new-work")
 	a.write("finished.txt", "finished work")
+	a.run("harvest", "New work", "--box", "Finish the work").fails(2).errHas("commit the work first")
+	a.commitAll("Finish the work")
 	a.run("harvest", "New work", "--box", "Finish the work").ok().has("0008-new-work")
 	if a.headBranch() != "0008-new-work" {
 		t.Fatal("harvest left the submission on an unrouteable spike branch")

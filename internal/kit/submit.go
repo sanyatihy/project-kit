@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -32,14 +33,15 @@ type SubmitResult struct {
 // it afterwards — and the two findings that reported the other hand-edits are deleted,
 // because a Submitted doc is the one thing nobody is allowed to correct.
 func Submit(templates fs.FS, r *Repo, id string, today time.Time) (*SubmitResult, error) {
-	return submit(templates, r, id, today, "")
+	return submit(templates, r, id, today, "", "")
 }
 
 // gateTrailer names, in a Submit commit, the commit a passing gate ran on. Only `finish`
 // writes it, and only it lets a later finish skip the gate.
 const gateTrailer = "Kit-Gate: "
 
-func submit(templates fs.FS, r *Repo, id string, today time.Time, gated string) (*SubmitResult, error) {
+// newDoc is a harvested doc not yet committed; the stamp commit carries it whole.
+func submit(templates fs.FS, r *Repo, id string, today time.Time, gated, newDoc string) (*SubmitResult, error) {
 	target, err := r.WriteTarget(id)
 	if err != nil {
 		return nil, err
@@ -100,6 +102,7 @@ func submit(templates fs.FS, r *Repo, id string, today time.Time, gated string) 
 	if err != nil {
 		return nil, err
 	}
+	dirty = slices.DeleteFunc(dirty, func(f string) bool { return newDoc != "" && f == newDoc })
 	if len(dirty) > 0 {
 		shown := dirty
 		if len(shown) > 3 {

@@ -30,8 +30,12 @@ func TestStartRecordsIntentAndRetriesWithoutAnotherCommit(t *testing.T) {
 				t.Fatal("start moved the invoking checkout instead of making one")
 			}
 			head := w.gitOut(nil, "rev-parse", "HEAD")
-			if msg := w.gitOut(nil, "show", "-s", "--format=%B"); !strings.Contains(msg, "Kit-Intent:") {
-				t.Fatal("intent not recorded")
+			// Recorded in the branch's config, so the branch carries no commit for it.
+			if intent := w.gitOut(nil, "config", "--get", "branch."+w.headBranch()+".kitIntent"); !strings.Contains(intent, "Requested outcome") {
+				t.Fatalf("intent not recorded: %q", intent)
+			}
+			if head != p.gitOut(nil, "rev-parse", "main") {
+				t.Fatal("start committed something")
 			}
 			w.write("draft.txt", "keep in progress\n")
 			if again := started(p, "--"+mode, "Requested outcome"); again.Root != w.Root {

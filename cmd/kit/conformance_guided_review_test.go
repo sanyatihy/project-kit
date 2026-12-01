@@ -114,6 +114,7 @@ func TestGuidedRoutesReduceManualGitWhileKeepingReviewStops(t *testing.T) {
 						w.run("finish", "--", "true").ok()
 						published = "spike/small-change"
 					} else {
+						commit(w, "Small change")
 						w.run("harvest", "Small change", "--box", "Small change").ok()
 						feature(w, "0008", "small-change", "Small change", "Draft", "- [x] Small change")
 						commit(w, "review facts")

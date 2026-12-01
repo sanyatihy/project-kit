@@ -519,15 +519,12 @@ func runHarvest(args []string) int {
 		return 2
 	}
 
-	fmt.Printf("\n  created   %s\n", repo.Rel(harvested.Path))
-	fmt.Printf("  committed %s — the work and the doc in one commit, so a reviewer\n",
-		harvested.Commit)
-	fmt.Printf("            reads what changed beside what it was for\n")
+	fmt.Printf("\n  created   %s — not committed: kit finish commits it with the submission\n", repo.Rel(harvested.Path))
+	if harvested.Commit != "" {
+		fmt.Printf("  committed the work as %q — there was no history to hold it\n", harvested.Commit)
+	}
 	if harvested.Branch != "" {
 		fmt.Printf("  branch    %s — the feature now has its own submission branch\n", harvested.Branch)
-		if harvested.Remote != "" {
-			fmt.Printf("  push with git push -u %s HEAD after the gate and submit\n", harvested.Remote)
-		}
 	}
 	if harvested.Baseline != "" {
 		fmt.Printf("  review base %s contains no product files; publish it before opening the first pull request\n", harvested.Baseline)

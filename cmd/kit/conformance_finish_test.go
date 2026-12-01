@@ -227,6 +227,7 @@ func TestFinishRecoversPartialHarvestWithoutAnotherID(t *testing.T) {
 	p := setUp(t)
 	p.run("start", "--work", "Small fix").ok()
 	p.write("work.txt", "valuable\n")
+	p.commitAll("Small fix")
 	p.withGit("if [ \"$3\" = branch ] && [ \"$4\" = -m ]; then exit 9; fi", "harvest", "Small fix", "--box", "Small fix").fails(2)
 	p.run("finish", "--", "true").fails(2).errHas("fill review facts")
 	if p.headBranch() != "0001-small-fix" {
@@ -325,5 +326,43 @@ func TestASubmittedBranchTakesInTheTrunkWithoutAReopen(t *testing.T) {
 	w.run("finish", "--", "true").ok().has("published: true")
 	if !strings.Contains(w.read("docs/features/0007-widget.md"), "status: Submitted") {
 		t.Fatal("the merge cost the submission")
+	}
+}
+
+func TestAHarvestedSubmissionCostsOneBookkeepingCommit(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	w := started(a, "--work", "Small change")
+	w.write("small.txt", "requested change\n")
+	w.commitAll("Small change")
+	w.run("harvest", "Small change", "--box", "Small change").ok().has("0008-small-change")
+	feature(w, "0008", "small-change", "Small change", "Draft", "- [x] Small change")
+	w.run("finish", "--", "true").ok().has("published: true")
+
+	// The product commit keeps its name, and the doc lands with the status in one commit.
+	if got := w.gitOut(nil, "log", "--format=%s", "main..HEAD"); got != "Submit 0008\nSmall change" {
+		t.Errorf("branch history is\n%s", got)
+	}
+	if merge := w.gitOut(nil, "config", "--get", "branch.0008-small-change.merge"); merge != "refs/heads/0008-small-change" {
+		t.Errorf("the harvested branch tracks %q, not itself", merge)
+	}
+}
+
+func TestAReviewChangeThatTicksANewBoxNeedsNoReopen(t *testing.T) {
+	t.Parallel()
+	w := completedGuidedWork(t)
+	w.run("finish", "--", "true").ok()
+	submitted := w.gitOut(nil, "rev-parse", "HEAD")
+
+	w.write("fix.txt", "review fix\n")
+	w.commitAll("Rename the flag the reviewer asked about")
+	w.run("finish", "--", "true").fails(2).errHas("add a ## Tasks box")
+
+	w.write("docs/features/0007-widget.md", strings.Replace(w.read("docs/features/0007-widget.md"),
+		"- [x] Build it", "- [x] Build it\n- [x] Rename the flag the reviewer asked about", 1))
+	w.commitAll("Rename the flag the reviewer asked about")
+	w.run("finish", "--", "true").ok().has("published: true")
+	if log := w.gitOut(nil, "log", "--format=%s", submitted+"..HEAD"); strings.Contains(log, "Reopen") || strings.Contains(log, "Submit") {
+		t.Errorf("a review round cost bookkeeping commits:\n%s", log)
 	}
 }
