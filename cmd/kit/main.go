@@ -1090,6 +1090,14 @@ func printPlan(plan kit.Plan, color bool) {
 		}
 	}
 
+	if len(plan.Retained) > 0 {
+		fmt.Printf("\n  %s\n", paint("merged — release the claim", "36", color))
+		for _, item := range plan.Retained {
+			fmt.Printf("    %s  %s — %s\n", item.ID, kit.Show(item.Title, 40), item.Branch)
+			fmt.Printf("          kit release %s\n", item.ID)
+		}
+	}
+
 	// The far side of submit, below the board because none of it is claimable and above
 	// the guidance because the guidance may send the reader here. It is the same command
 	// everyone runs, so a coordinator has one place to look rather than a second tool.
@@ -1137,7 +1145,7 @@ func printPlan(plan kit.Plan, color bool) {
 			fmt.Printf("    kit finish -- <gate argv>\n")
 		case plan.Spike != "":
 			fmt.Printf("    kit harvest \"<what the work delivered>\" --box \"<outcome>\"\n")
-		case plan.Empty() && len(plan.Parked) == 0 && len(plan.AwaitingReview) == 0 && plan.Checkout == "":
+		case plan.Empty() && len(plan.Parked) == 0 && len(plan.AwaitingReview) == 0 && len(plan.Retained) == 0 && plan.Checkout == "":
 			fmt.Printf("    kit start --plan \"<round>\"\n")
 		}
 	}

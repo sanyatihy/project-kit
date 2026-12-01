@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -120,7 +121,7 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 	if err := cleanCandidate(r); err != nil {
 		return nil, fmt.Errorf("gate changed the working tree: %w", err)
 	}
-	if err := finishAudit(r, protocol, today, f.Rel); err != nil {
+	if err := finishAudit(r, protocol, today, f.Rel, f.Rel); err != nil {
 		return nil, err
 	}
 	fresh, err := Open(r.Root)
@@ -179,12 +180,17 @@ func cleanCandidate(r *Repo) error {
 	return nil
 }
 
-func finishAudit(r *Repo, protocol string, today time.Time, pendingPublication string) error {
+// finishAudit refuses HIGH findings, and doc-long on the docs this finish publishes: prose
+// is judged when it is written, which is the one moment fixing it costs nothing.
+func finishAudit(r *Repo, protocol string, today time.Time, pendingPublication string, published ...string) error {
 	findings := Audit(r, today, protocol)
 	if r.RemoteUnanswered() {
 		return fmt.Errorf("online audit is incomplete; reconnect and retry kit finish")
 	}
 	for _, f := range findings {
+		if f.Code == checkDocLong.Code && slices.Contains(published, f.Where) {
+			return fmt.Errorf("%s: %s; %s", f.Code, f.Problem, f.Fix)
+		}
 		if f.Severity == High {
 			// Publication is the next stage; this finding is discharged only by a verified push.
 			if f.Code == checkSubmittedNotPushed.Code && f.Where == pendingPublication {
@@ -226,8 +232,10 @@ func finishPlan(r *Repo, protocol string, today time.Time) (*Handoff, error) {
 		}
 	}
 	plans := 0
+	var published []string
 	for _, f := range r.Features {
 		if paths[f.Rel] {
+			published = append(published, f.Rel)
 			if f.Status != StatusDraft && f.Status != StatusParked {
 				return nil, fmt.Errorf("planning finish requires Draft or Parked plans; %s is %s", f.ID, f.Status)
 			}
@@ -259,7 +267,7 @@ func finishPlan(r *Repo, protocol string, today time.Time) (*Handoff, error) {
 			return nil, err
 		}
 	}
-	if err := finishAudit(r, protocol, today, ""); err != nil {
+	if err := finishAudit(r, protocol, today, "", published...); err != nil {
 		return nil, err
 	}
 	handoff, err := publishHandoff(r, "Plan: "+intent.Outcome)

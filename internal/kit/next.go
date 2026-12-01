@@ -76,6 +76,10 @@ type Plan struct {
 	Blocked []Item `json:"blocked"`
 	Parked  []Item `json:"parked"`
 
+	// Retained are this clone's claims on features already Submitted on the trunk: merged
+	// work whose branch nobody released, which reads as a live claim until it is.
+	Retained []Item `json:"retained,omitempty"`
+
 	// AwaitingReview is the far side of submit: work that has left its builder and
 	// arrived nowhere. Not part of the board above — none of it is claimable, and
 	// nothing here is anybody's to build.
@@ -377,6 +381,19 @@ func Survey(r *Repo) Plan {
 			group[i].Task = ""
 		}
 	}
+	// Only branches this clone created: `release` refuses any other, and a printed command
+	// that refuses is worse than none. A remote-only leftover is the forge's to delete.
+	for _, f := range r.Features {
+		if !IsSubmitted(r.integratedStatuses()[f.Rel]) {
+			continue
+		}
+		for _, branch := range r.Claims(f.ID) {
+			if branch != r.HeadBranch() && r.hasRef("refs/heads/"+branch) {
+				plan.Retained = append(plan.Retained, Item{ID: f.ID, Title: f.Title, Status: f.Status, Doc: f.Rel, Branch: branch})
+				break
+			}
+		}
+	}
 	// After the work, so it reports what actually went unanswered.
 	plan.RemoteUnanswered = r.RemoteUnanswered()
 	plan.Offline = r.Offline && len(r.remotes()) > 0
@@ -543,6 +560,8 @@ func primaryGuidance(r *Repo, plan Plan) string {
 		return "nothing is free: every feature is claimed or waiting on something. " +
 			"A claimed feature is not yours — do not work it, tick it, or help with it. " +
 			ending
+	case len(plan.Retained) > 0:
+		return "merged work still holds its claim here. Release each one listed above with kit release <id>; nothing it carries is lost."
 	// Everything open is finished and waiting, which is not the same as nothing having
 	// been planned: the entries below are plans that were built.
 	case len(plan.AwaitingReview) > 0:

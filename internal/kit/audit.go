@@ -202,7 +202,7 @@ var (
 	// Shape, not size: a word count cannot tell a verbose doc from a large one (0073).
 	// Plans only — a Submitted doc is frozen, so its finding could never be fixed.
 	checkDocLong = Check{"doc-long", Low,
-		"a plan argues instead of deciding: a table in ## Problem, or a ## Design paragraph over three sentences"}
+		"prose being written argues instead of deciding: a table in ## Problem, a ## Design paragraph over three sentences, over twelve task boxes, or template guidance left in"}
 	// One command writes all three of these files and overwrites none of them, so a
 	// project missing more than one is one defect with one fix. It was three findings
 	// telling the reader to run `kit init .` three times.
@@ -1232,22 +1232,80 @@ var (
 	nonParagraph = regexp.MustCompile(`^\s*([-*+>|#]|\d+[.)]\s)`)
 )
 
+// maxTasks is the longest Tasks list that still reads as one reviewable outcome.
+const maxTasks = 12
+
+// docLong judges prose where it is being written: a doc absent from the trunk, or a
+// section that differs from the trunk's copy. A plan on the trunk was approved as it
+// reads, and rewriting it for style is an unreviewed change to an approved plan.
 func docLong(s *docState) []Finding {
-	if s.f.Status != StatusDraft && s.f.Status != StatusParked {
+	// Draft only: a Submitted doc is frozen or under review, and a Parked one waits
+	// untouched for activation. Finish judges a doc before it stamps it.
+	if s.f.Status != StatusDraft {
 		return nil
 	}
+	data, err := os.ReadFile(s.f.Path)
+	if err != nil {
+		return nil
+	}
+	raw := Normalise(string(data))
+	trunk, onTrunk := s.r.trunkCopy(s.f.Rel)
+	if onTrunk && strings.TrimSpace(trunk) == strings.TrimSpace(raw) {
+		return nil
+	}
+	var trunkSections map[string]string
+	if onTrunk {
+		_, body := ParseFrontmatter(Normalise(trunk))
+		trunkSections = ParseSections(body)
+	}
+	changed := func(heading string) bool {
+		return !onTrunk || trunkSections[heading] != s.f.Section(heading)
+	}
 	var out []Finding
-	if tableRuleRe.MatchString(s.f.Section("Problem")) {
+	if changed("Problem") && tableRuleRe.MatchString(s.f.Section("Problem")) {
 		out = append(out, finding(checkDocLong, s.at,
 			s.f.Name()+": ## Problem holds a table",
 			"name the signal in a clause and move the measurements to the pull request"))
 	}
-	if n := longestParagraph(s.f.Section("Design")); n > maxDesignSentences {
+	if changed("Design") {
+		if n := longestParagraph(s.f.Section("Design")); n > maxDesignSentences {
+			out = append(out, finding(checkDocLong, s.at,
+				fmt.Sprintf("%s: a ## Design paragraph runs %d sentences", s.f.Name(), n),
+				"write one bullet per decision, with each rejected option in a clause"))
+		}
+	}
+	if _, total := s.f.TaskCount(); total > maxTasks {
+		if _, was := CountTasks(trunkSections["Tasks"]); !onTrunk || was <= maxTasks {
+			out = append(out, finding(checkDocLong, s.at,
+				fmt.Sprintf("%s: ## Tasks holds %d boxes", s.f.Name(), total),
+				"split independent outcomes into features of their own, or group boxes by outcome"))
+		}
+	}
+	if leftoverGuidance(raw) {
 		out = append(out, finding(checkDocLong, s.at,
-			fmt.Sprintf("%s: a ## Design paragraph runs %d sentences", s.f.Name(), n),
-			"write one bullet per decision, with each rejected option in a clause"))
+			s.f.Name()+": template guidance is still in the doc",
+			"delete the <!-- --> comments; they were written for the author, not the reader"))
 	}
 	return out
+}
+
+// trunkCopy is the doc as the published trunk holds it, normalised; false when the trunk
+// does not have it or cannot be read, so the doc is judged as new.
+func (r *Repo) trunkCopy(rel string) (string, bool) {
+	ref := r.integrationRef()
+	if ref == "" {
+		return "", false
+	}
+	out, err := r.gitRun("show", ref+":"+rel)
+	if err != nil {
+		return "", false
+	}
+	return Normalise(out), true
+}
+
+// leftoverGuidance reports an HTML comment outside fences and code spans.
+func leftoverGuidance(raw string) bool {
+	return commentRe.MatchString(codeSpanRe.ReplaceAllString(maskFences(raw), ""))
 }
 
 // longestParagraph counts sentences in the longest prose block. Lists, tables, quotes and

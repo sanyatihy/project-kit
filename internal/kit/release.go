@@ -116,6 +116,12 @@ func Release(r *Repo, id string, discard bool) (*Released, error) {
 			}
 		}
 	}
+	// A squash merge leaves every commit "unmerged" by ancestry. A feature Submitted on the
+	// trunk whose branch content the trunk carried at some point is integrated, and
+	// releasing its claim deletes nothing that was not merged.
+	if work && IsSubmitted(r.integratedStatuses()[target.Rel]) && r.integratedAt(rev, target.Rel) {
+		work = false
+	}
 	if path := r.worktreeFor(branch); path != "" {
 		checkout := &Repo{Root: path}
 		dirty, err := checkout.DirtyFiles()
@@ -208,4 +214,36 @@ func (r *Repo) worktreeFor(branch string) string {
 		}
 	}
 	return ""
+}
+
+// integratedAt reports whether some trunk commit touching the feature's doc carried every
+// file the branch changed exactly as the branch's tip has it: how a squash merge looks.
+// Later trunk edits to those files do not matter, because the check is per commit.
+func (r *Repo) integratedAt(rev, docRel string) bool {
+	trunk := r.trunkRef()
+	if trunk == "" {
+		return false
+	}
+	base := strings.TrimSpace(r.git("merge-base", trunk, rev))
+	if base == "" {
+		return false
+	}
+	changed, err := r.gitRun("diff", "--name-only", "-z", base, rev)
+	if err != nil {
+		return false
+	}
+	paths := gitPaths(changed)
+	if len(paths) == 0 {
+		return true
+	}
+	candidates, err := r.gitRun("log", "--first-parent", "--format=%H", base+".."+trunk, "--", docRel)
+	if err != nil {
+		return false
+	}
+	for _, commit := range strings.Fields(candidates) {
+		if _, err := r.gitRun(append([]string{"diff", "--quiet", commit, rev, "--"}, paths...)...); err == nil {
+			return true
+		}
+	}
+	return false
 }
