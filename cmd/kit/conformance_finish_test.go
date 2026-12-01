@@ -13,33 +13,33 @@ import (
 func TestFinishPlanningPublishesDraftsAndRefusesUnrelatedChanges(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
-	a.run("start", "--plan", "next round").ok()
-	feature(a, "0008", "next", "Next capability", "Draft", "- [ ] Build next")
-	a.write("unrelated.txt", "valuable\n")
-	a.run("finish").fails(2).errHas("unrelated file")
-	a.git("add", "unrelated.txt")
-	a.git("commit", "-m", "unrelated")
+	w := started(a, "--plan", "next round")
+	feature(w, "0008", "next", "Next capability", "Draft", "- [ ] Build next")
+	w.write("unrelated.txt", "valuable\n")
+	w.run("finish").fails(2).errHas("unrelated file")
+	w.git("add", "unrelated.txt")
+	w.git("commit", "-m", "unrelated")
 	// Committing unrelated work does not make it part of an approved plan.
-	a.run("finish").fails(2).errHas("unrelated file")
-	a.git("rm", "unrelated.txt")
-	a.git("commit", "-m", "remove unrelated change")
-	result := a.run("finish", "--json").ok()
+	w.run("finish").fails(2).errHas("unrelated file")
+	w.git("rm", "unrelated.txt")
+	w.git("commit", "-m", "remove unrelated change")
+	result := w.run("finish", "--json").ok()
 	var h kit.Handoff
 	if err := json.Unmarshal([]byte(result.Stdout), &h); err != nil {
 		t.Fatal(err)
 	}
-	if !h.Published || h.Base != "main" || h.PRTitle != "Plan: next round" || h.Candidate != a.gitOut(nil, "rev-parse", "HEAD") {
+	if !h.Published || h.Base != "main" || h.PRTitle != "Plan: next round" || h.Candidate != w.gitOut(nil, "rev-parse", "HEAD") {
 		t.Fatalf("bad handoff: %+v", h)
 	}
-	if !strings.Contains(a.read("docs/features/0008-next.md"), "status: Draft") {
+	if !strings.Contains(w.read("docs/features/0008-next.md"), "status: Draft") {
 		t.Fatal("planning finish changed status")
 	}
 	head := h.Candidate
-	a.run("finish").ok().has("pr_title: Plan: next round")
-	if head != a.gitOut(nil, "rev-parse", "HEAD") {
+	w.run("finish").ok().has("pr_title: Plan: next round")
+	if head != w.gitOut(nil, "rev-parse", "HEAD") {
 		t.Fatal("planning retry duplicated commit")
 	}
-	a.run("claim", "0008").fails(2)
+	w.run("claim", "0008").fails(2)
 }
 
 func completedGuidedWork(t *testing.T) *project {

@@ -39,9 +39,6 @@ func Start(r *Repo, mode, outcome string) (*Started, error) {
 		}
 		return nil, fmt.Errorf("%s already exists without this recorded intent; preserve it and choose a different round", branch)
 	}
-	if r.HeldClaim() != "" || strings.HasPrefix(r.HeadBranch(), "plan/") || (r.HasHistory() && !r.isTrunk(r.HeadBranch())) {
-		return nil, fmt.Errorf("start from an updated trunk checkout; this checkout already has work on %s", r.HeadBranch())
-	}
 	if r.FeaturesDir == "" {
 		return nil, fmt.Errorf("run kit init before starting work")
 	}
@@ -51,6 +48,14 @@ func Start(r *Repo, mode, outcome string) (*Started, error) {
 				return nil, fmt.Errorf("%s already has a plan; use kit start %s after its planning review merges", f.Name(), f.ID)
 			}
 		}
+	}
+	// An empty repository's first PR carries the setup files from the checkout they were
+	// written in, so only that start happens in place.
+	if r.HasHistory() && !r.isReviewBase("HEAD") {
+		return r.startWorktree(branch, mode, outcome)
+	}
+	if branch := r.HeadBranch(); branch != "" && !r.isTrunk(branch) {
+		return nil, fmt.Errorf("start from the trunk checkout; this one is on %s", branch)
 	}
 	initial, err := r.ensureReviewBase()
 	if err != nil {
@@ -101,6 +106,78 @@ func Start(r *Repo, mode, outcome string) (*Started, error) {
 		return nil, fmt.Errorf("intent saved on %s; enter its checkout and retry: %w", branch, err)
 	}
 	return &Started{branch, r.Root}, nil
+}
+
+// startWorktree gives planning and direct work a worktree of their own, branched from the
+// published trunk, the way a claim gets one. The invoking checkout is never moved, so it
+// may be stale, detached or busy with other work: three projects had built sibling
+// checkouts by hand because this used to switch the shared one.
+func (r *Repo) startWorktree(branch, mode, outcome string) (*Started, error) {
+	path := r.WorktreePath(branch)
+	if r.hasRef("refs/heads/" + branch) {
+		intent, err := r.intentOn("refs/heads/" + branch)
+		if err != nil {
+			return nil, err
+		}
+		if intent == nil || intent.Mode != mode || intent.Outcome != outcome {
+			return nil, fmt.Errorf("%s already exists without this recorded intent; preserve it and choose a different outcome", branch)
+		}
+		if held := r.worktreeFor(branch); held != "" {
+			return &Started{branch, held}, nil
+		}
+		if _, err := r.addWorktree(branch, path); err != nil {
+			return nil, err
+		}
+		return &Started{branch, path}, nil
+	}
+	if heads, ok := r.remoteHeads(); !ok && len(r.remotes()) > 0 {
+		return nil, fmt.Errorf("remote branches are unreadable; reconnect before starting")
+	} else {
+		for _, head := range heads {
+			if r.branchName(head) == branch {
+				return nil, fmt.Errorf("%s already exists remotely; preserve it", branch)
+			}
+		}
+	}
+	base, err := r.publishedTrunk()
+	if err != nil {
+		return nil, err
+	}
+	recorded, err := json.Marshal(Intent{mode, outcome, base})
+	if err != nil {
+		return nil, err
+	}
+	commit, err := r.gitRun("commit-tree", base+"^{tree}", "-p", base, "-m", "Start "+mode+": "+outcome+"\n\n"+intentPrefix+string(recorded))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := r.gitRun("update-ref", "refs/heads/"+branch, strings.TrimSpace(commit), ""); err != nil {
+		return nil, err
+	}
+	_, _ = r.excludeWorktrees()
+	if _, err := r.addWorktree(branch, path); err != nil {
+		return nil, fmt.Errorf("intent saved on %s; creating its worktree failed — retry kit start: %w", branch, err)
+	}
+	return &Started{branch, path}, nil
+}
+
+// publishedTrunk is the commit new work branches from: the remote's advertised trunk,
+// fetched when this clone lacks it, or the local trunk where there is no remote.
+func (r *Repo) publishedTrunk() (string, error) {
+	ref := r.integrationRef()
+	if ref == "" {
+		return "", fmt.Errorf("cannot read the published trunk — run git fetch, then retry")
+	}
+	if _, err := r.gitRun("cat-file", "-e", ref+"^{commit}"); err != nil {
+		remote, _ := pickRemote(r)
+		if remote == "" {
+			return "", err
+		}
+		if _, err := r.gitRun("fetch", "--quiet", remote, r.Trunk()); err != nil {
+			return "", fmt.Errorf("the published trunk could not be fetched: %w", err)
+		}
+	}
+	return strings.TrimSpace(r.git("rev-parse", ref+"^{commit}")), nil
 }
 
 // WorkIntent reads only first-parent history so a merged unrelated spike cannot

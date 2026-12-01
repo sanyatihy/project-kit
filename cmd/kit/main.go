@@ -183,7 +183,7 @@ func runStart(args []string) int {
 		fmt.Fprintf(os.Stderr, "kit start: %v\n", err)
 		return 2
 	}
-	fmt.Printf("branch: %s\ncheckout: %s\nagent: work in this checkout; run kit finish when ready for human review\n", res.Branch, res.Checkout)
+	fmt.Printf("branch: %s\ncheckout: %s\nagent: work in that checkout, not here; run kit finish there when ready for human review\n", res.Branch, res.Checkout)
 	return 0
 }
 
