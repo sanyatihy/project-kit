@@ -67,7 +67,7 @@ Files: `internal/kit/start.go`, `internal/kit/claim.go`, `internal/kit/harvest.g
 - [x] kit finish publishes an unharvested spike with no doc, and warns when it is plan-sized
 - [x] A submission costs one bookkeeping commit, product work keeps its own commits, and a review round needs no reopen
 - [x] Kit upgrades and retired kit files travel through the no-doc route
-- [ ] The protocol names one route per step, and TECH and help match
+- [x] The protocol names one route per step, and TECH and help match
 
 ## Log
 

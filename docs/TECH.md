@@ -89,21 +89,32 @@ belong to the agent runner, not kit.
 
 ## Guided work
 
-- Start records mode, outcome and base in an empty commit's Kit-Intent trailer. Plans
-  use plan/<round>; direct work uses spike/<outcome>. Approved ids reuse claim guards.
+- Start records mode, outcome and base as JSON in `branch.<name>.kitIntent`, written
+  before the branch exists; the branch carries no commit for it. Branches started before
+  that read the newest first-parent `Kit-Intent:` commit. Plans use plan/<round>; direct
+  work uses spike/<outcome>. Both get `.worktrees/<branch>` from the published trunk,
+  fetched if absent, whatever the invoking checkout's state; a retry returns the same
+  worktree. Approved ids reuse claim guards.
 - With no history, start creates and publishes an empty main through exclusive ref
-  creation. The index and working files remain on the first review branch. Existing
+  creation and starts in place: the index and working files remain on the first review
+  branch. Existing
   history, conflicting branches and unknown remote state refuse unsafe setup.
 - Plan finish validates complete Draft or Parked plans with unticked tasks, commits only approved
   setup/document paths, audits and pushes. Implementation changes require their own route.
-- Work finish harvests recorded direct work once, requests missing Problem/Design facts,
-  and reuses a partial harvest after interruption, then requires complete tasks and a
-  clean candidate. Planning branches cannot be harvested to bypass approval. Gate argv runs directly with a
-  30-minute bound; failure, changed HEAD/branch or dirty output stops publication.
-  Submission may change only lifecycle fields; hook-created commits or other edits refuse publication.
-  Revisions after submission require reopen; merges of the trunk into the branch do not,
-  and finish reruns the gate on them. Retrying finish reruns validation.
-  Reopen writes no Log entry; its commit subject carries the reason.
+- Work finish on an unharvested recorded spike gates, audits and pushes it with no doc and
+  no id; its outcome is the PR title. It refuses uncommitted files, and warns above 20
+  product commits or 20 changed files. A spike is not listed on the board: without a doc
+  a squash-merged one cannot be told from an unmerged one. A partial harvest after
+  interruption is resumed. Planning branches cannot be harvested to bypass approval.
+  Gate argv runs directly with a 30-minute bound; failure, changed HEAD/branch or dirty
+  output stops publication.
+- A harvested doc is committed by the Submit, with its status: the only uncommitted file
+  finish and submit accept is a feature doc absent from HEAD. Otherwise submission may
+  change only lifecycle fields; hook-created commits or other edits refuse publication.
+- After submission, commits that only merge the trunk, or that tick a Tasks box absent at
+  the stamp, need no reopen and write no commit: finish reruns the gate and pushes. Other
+  changes refuse until a box records them or `reopen` revises the plan. Retrying finish
+  reruns validation. Reopen writes no Log entry; its commit subject carries the reason.
 - Finish skips the gate after a reopen when nothing but the feature doc changed since the
   commit named by the latest Submit's `Kit-Gate:` trailer, and its parsed `## Tasks` is
   identical. Only finish writes the trailer, naming the commit its passing gate ran on; a
@@ -151,12 +162,16 @@ belong to the agent runner, not kit.
   rebased equivalents are bookkeeping, not product work.
 - Claim requires a committed plan on trunk and HEAD equal to the advertised trunk tip
   online, or local trunk offline. Board eligibility uses the same PlanLanded predicate.
-- Any branch name citing a id (four or more digits) is a claim. One feature per checkout; new refuses
+- Any branch name citing an id (four or more digits) is a claim. One feature per checkout; new refuses
   a foreign claim branch. Planning uses `plan/<round>` without an id. A spike is neither
   trunk, a plan branch nor a claim; harvest assigns its id and feature branch afterward.
-- Harvest commits the whole working tree with completed task boxes. With no history it
-  first creates an empty trunk review base; staged and unstaged product files stay on
-  the feature branch. Existing claims and detached HEAD refuse harvest.
+- Harvest writes the doc with completed task boxes and commits nothing; uncommitted
+  product files refuse it. With no history it first creates an empty trunk review base
+  and commits the product files under the first box. A renamed branch's upstream is set
+  to its own name on the remote. Existing claims and detached HEAD refuse harvest.
+- `protocol-stale`, `inbox-retired` and `retired-file` name one upgrade route: a spike
+  that runs `kit init .`, commits and finishes. `retired-file` reads `features/README.md`
+  and `features/TEMPLATE.md` only when they mention the kit.
 - A won claim uses `.worktrees/<branch>` under the main worktree and adds `.worktrees/`
   to `.git/info/exclude`. An existing matching worktree is success; other files are preserved.
 - Ownership for submit is exact branch equality, including the branch named by rebase

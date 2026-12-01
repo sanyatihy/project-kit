@@ -110,7 +110,9 @@ func TestProtocolNamesTheCommandsThatExist(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading the protocol: %v", err)
 	}
-	for _, want := range []string{"kit claim", "kit block", "kit submit", "kit audit --strict"} {
+	// One route per step: `kit start <id>` claims and `kit finish` runs the strict audit,
+	// so those are what the protocol names rather than the steps inside them.
+	for _, want := range []string{"kit start", "kit block", "kit finish", "kit submit", "kit audit"} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("the protocol never mentions %q, so an agent following it does that step by hand", want)
 		}
