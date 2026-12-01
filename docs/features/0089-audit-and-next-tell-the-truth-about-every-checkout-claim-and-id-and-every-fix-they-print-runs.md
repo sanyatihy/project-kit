@@ -47,10 +47,9 @@ enforce an audit like that.
   commit to record the reason, the title and the date, and `orphan-reservation` skips it.
   - No horizon: retiring frees no number, so a draft in flight elsewhere keeps its id.
   - An empty reason is refused.
-  - Dropping a doc that lives only on its unmerged branch retires its id.
-  - `kit release` on a `plan/*` branch retires the round's unheld ids.
-  - A draft deleted from its own unmerged round has its id retired by `finish`, which
-    today refuses a Dropped doc in a round and leaves deletion as the only exit.
+  - A Submitted doc that never reached the trunk can be dropped without a reopen.
+  - An abandoned round or a deleted draft needs no command of its own: once no branch
+    holds the doc, `orphan-reservation` prints the `kit drop --reservation` that retires it.
   Rejected: deletion, which loses the record and frees nothing, since `kit new` counts from
   the highest id.
 - **Prose is judged when it is published.**
@@ -61,8 +60,8 @@ enforce an audit like that.
 - **Retained merged claims.** `next` lists a merged claim whose doc is Submitted on the trunk,
   with `kit release <id>`.
 - **CI enforces the audit.** Generated Go and Python CI install the kit version that generated
-  them and run `kit audit --strict`, and `init` refreshes the pin. Rejected: `@latest`, under
-  which a kit release changes an unrelated PR's check.
+  them and run `kit audit --strict`. The pin is bumped by hand, like the linter's beside it.
+  Rejected: `@latest`, under which a kit release changes an unrelated PR's check.
 
 Files: `internal/kit/audit.go`, `internal/kit/handoff.go`, `internal/kit/next.go`,
 `internal/kit/action.go`, `internal/kit/pause.go`, `internal/kit/claims.go`,
@@ -76,11 +75,13 @@ Files: `internal/kit/audit.go`, `internal/kit/handoff.go`, `internal/kit/next.go
 
 - [x] A behind checkout gets one line in next and audit, frozen-doc reports only this checkout's edits, and every printed command parses against its flags
 - [x] A Draft may merge as a checkpoint and keep its claim, and stalled and the board read checkpoints and pauses as live
-- [x] A reserved id is retired with its reason instead of deleted, including through drop on an unmerged doc and release of a planning branch
+- [x] A reserved id is retired with its reason instead of deleted, and an unmerged submission can be dropped without a reopen
 - [x] Plan prose is judged when it is published, and next lists retained merged claims
 - [x] Generated CI runs the pinned kit audit --strict, and TECH, help, the protocol and BACKLOG match
+- [ ] Review: the round-release, auto-retire and pin-refresh paths are gone, and trunk lag is one pure count instead of three flags
 
 ## Log
 
 - 2026-12-01 — folded 0090 (checkpoints), 0091 (reservations) and 0095's CI half in: one outcome, a board and audit that agents believe.
 - 2026-12-01 — the retirement horizon is gone, not narrowed: a retired ref is never handed out again, so the duplicate-id risk the horizon guarded against cannot arise.
+- 2026-12-01 — review cut `release plan/<round>`, retirement inside `drop` and `finish`, and `init` moving the CI pin: once retiring needs no horizon, the printed `kit drop --reservation` covers each, and a pin bumped by hand matches the linter's.
