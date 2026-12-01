@@ -86,6 +86,9 @@ type Plan struct {
 	Branch   string `json:"branch,omitempty"`
 	Claiming string `json:"claiming,omitempty"`
 	Checkout string `json:"checkout,omitempty"` // next handoff for the current checkout
+	// CheckoutStale says Checkout is about this trunk checkout lagging the published one,
+	// so what is free cannot be started here until it is updated.
+	CheckoutStale bool `json:"checkout_stale,omitempty"`
 
 	// Spike is the branch this checkout is on when the board is not routing it: neither
 	// a claim nor a plan round, which is what work that started without a doc looks like.
@@ -356,7 +359,9 @@ func Survey(r *Repo) Plan {
 				item.WaitingOn = waitingOnLanding(r, f)
 				item.Unlanded = true
 				plan.Blocked = append(plan.Blocked, item)
-			} else if why := r.foundationProblem(); why != "" {
+			} else if why := r.foundationProblem(); why != "" && !r.checkoutPlaced {
+				// Offline or unreadable: whether anything is free is unknown, so nothing is
+				// offered. Where this checkout stands is reported once, below.
 				item.WaitingOn = why
 				plan.Blocked = append(plan.Blocked, item)
 			} else {
@@ -379,8 +384,14 @@ func Survey(r *Repo) Plan {
 	plan.RemoteUnanswered = r.RemoteUnanswered()
 	plan.Offline = r.Offline && len(r.remotes()) > 0
 	plan.Checkout = r.checkoutHandoff(plan.Claiming)
-	if plan.Checkout == "" && plan.Claiming == "" && plan.Spike == "" && r.foundationAsked {
-		plan.Checkout = r.foundationIssue
+	// Once per checkout rather than once per feature: a stale trunk is a fact about where
+	// the reader stands, and blaming each free feature for it hid it whenever none was free.
+	if plan.Checkout == "" && plan.Claiming == "" && plan.Spike == "" && !strings.HasPrefix(plan.Branch, "plan/") {
+		asked := r.foundationAsked // a free candidate needed the answer
+		if why := r.foundationProblem(); why != "" && (asked || r.trunkLagged) {
+			plan.Checkout = why
+			plan.CheckoutStale = r.trunkLagged
+		}
 	}
 	plan.Guidance = guidanceFor(r, plan)
 	plan.Action = actionFor(r, plan)
@@ -548,6 +559,9 @@ func primaryGuidance(r *Repo, plan Plan) string {
 		// No command inside the sentence: guidance is wrapped for a narrow terminal,
 		// and a wrapped command is one nobody can copy. The caller prints the command
 		// on its own line.
+		if len(r.Features) > 0 {
+			return "everything planned has landed. If the operator asked for more, read docs/VISION.md and start a round; otherwise stop."
+		}
 		return "nothing is planned yet. If the operator asked for planning, read docs/VISION.md and start a round; otherwise stop."
 	}
 }

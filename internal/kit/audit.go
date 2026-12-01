@@ -86,6 +86,8 @@ var (
 		"a doc declares one frontmatter key twice, so the value the kit reads is not the line a write would change"}
 	checkFrozenDoc = Check{"frozen-doc", High,
 		"a feature already Submitted on the trunk was changed or deleted, or that history could not be verified"}
+	checkCheckoutStale = Check{"checkout-stale", Medium,
+		"this trunk checkout lags the published trunk, so every doc read here is an old copy"}
 	checkMergedDraft = Check{"merged-before-submit", Medium,
 		"a claim with completed tasks merged while its document remained Draft; preserve unfinished work and release the retained claim"}
 	checkStalled = Check{"stalled", Medium,
@@ -228,7 +230,7 @@ func CheckCodes(checks []Check) []string {
 // Checks is every check audit can report, in reporting order.
 var Checks = []Check{
 	checkSecretInDoc, checkUnfilledTemplate, checkUnreadableDoc,
-	checkDuplicateID, checkDuplicateKey, checkFrozenDoc, checkIDMismatch, checkSplitClaim, checkStalled, checkParkedClaim, checkMergedDraft,
+	checkDuplicateID, checkDuplicateKey, checkFrozenDoc, checkCheckoutStale, checkIDMismatch, checkSplitClaim, checkStalled, checkParkedClaim, checkMergedDraft,
 	checkQuestionStale,
 	checkStatusUncommitted, checkSubmittedNotPushed,
 	checkUnfilledVision, checkDoneNotSubmitted, checkTechDrift, checkTagStale,
@@ -372,6 +374,7 @@ var repoChecks = []repoCheck{
 	{[]Check{checkFrozenDoc}, frozenDocs},
 	{[]Check{checkOrphanClaim}, orphanClaims},
 	{[]Check{checkOrphanReservation}, orphanReservations},
+	{[]Check{checkCheckoutStale}, checkoutStale},
 	{[]Check{checkTechDrift}, techState},
 	{[]Check{checkTagStale}, tagStale},
 	{[]Check{checkNoProtocol}, noProtocol},
@@ -448,12 +451,30 @@ func frozenDocs(s *repoState) []Finding {
 	if changed == "" {
 		return nil
 	}
+	// An edit made here differs from the trunk and from where this checkout left it. A doc
+	// that merged after this checkout last pulled differs only from the trunk: staleness,
+	// which checkout-stale reports, not an edit to frozen history.
+	edited := map[string]bool{}
+	if mb, err := s.r.gitRun("merge-base", "HEAD", trunk); err == nil && strings.TrimSpace(mb) != "" {
+		sinceBase, err := s.r.gitRun("diff", "--name-only", "-z", strings.TrimSpace(mb), "--", s.r.FeaturesDir)
+		if err != nil {
+			return unreadable()
+		}
+		for _, path := range gitPaths(sinceBase) {
+			edited[path] = true
+		}
+	} else {
+		edited = nil // unrelated histories: every difference counts
+	}
 	statuses := s.r.integratedStatuses()
 	if statuses == nil {
 		return unreadable()
 	}
 	var out []Finding
 	for _, path := range gitPaths(changed) {
+		if edited != nil && !edited[path] {
+			continue
+		}
 		if IsSubmitted(statuses[path]) {
 			out = append(out, finding(checkFrozenDoc, path,
 				"this document is Submitted on the trunk and differs here",
@@ -461,6 +482,27 @@ func frozenDocs(s *repoState) []Finding {
 		}
 	}
 	return out
+}
+
+// checkoutStale reports a trunk checkout that lags the published trunk, once, with the
+// counts and the update. Claim, spike and plan branches are expected to differ from it.
+func checkoutStale(s *repoState) []Finding {
+	if s.r.Offline || !s.r.HasHistory() || len(s.r.remotes()) == 0 {
+		return nil
+	}
+	if branch := s.r.HeadBranch(); branch != "" && !s.r.isTrunk(branch) {
+		return nil
+	}
+	ref := s.r.integrationRef()
+	if ref == "" {
+		return nil // frozen-doc already reports an unreadable trunk
+	}
+	why := s.r.trunkLagProblem(ref)
+	if why == "" {
+		return nil
+	}
+	problem, fix, _ := strings.Cut(why, " — ")
+	return []Finding{finding(checkCheckoutStale, s.r.Name, problem, fix)}
 }
 
 // The ID is the primary key: branches claim by it, needs: waits on it, and commits
@@ -692,7 +734,7 @@ func unfilledTemplate(s *docState) []Finding {
 	}
 	// Naming the command rather than the edit: the only status work starts from is Draft,
 	// so "set it to Draft" was advice to leave a doc exactly as it already was.
-	fix := `write the plan, or retire it: kit drop ` + s.f.ID + ` --repair "<why>"`
+	fix := `write the plan, or retire it: kit drop ` + s.f.ID + ` "<why>"`
 	if s.f.ID == "" {
 		fix = "write the plan, or give it an id: and retire it with kit drop"
 	}
@@ -803,7 +845,7 @@ func orphanReservations(s *repoState) []Finding {
 			continue
 		}
 		out = append(out, finding(checkOrphanReservation, s.r.Name,
-			describeReservation(held), `kit drop `+held.ID+` "<why>"`))
+			describeReservation(held), `kit drop `+held.ID+` --reservation "<why>"`))
 	}
 	return out
 }

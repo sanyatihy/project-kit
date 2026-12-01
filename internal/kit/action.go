@@ -38,6 +38,15 @@ func actionFor(r *Repo, p Plan) *NextAction {
 		}
 		return action
 	}
+	if p.CheckoutStale {
+		action.Kind = "resolve_blocker"
+		action.Instruction = p.Checkout
+		if r.trunkBehindOnly {
+			action.Kind = "update_trunk"
+			action.Command = []string{"git", "pull", "--ff-only"}
+		}
+		return action
+	}
 	if len(p.Ready) > 0 && p.Claiming == "" {
 		action.Kind = "start"
 		action.Command = []string{"kit", "start", p.Ready[0].ID}

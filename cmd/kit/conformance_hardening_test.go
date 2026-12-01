@@ -379,10 +379,10 @@ func TestClaimRequiresTheLatestPublishedFoundation(t *testing.T) {
 	b.write("foundation.txt", "merged foundation")
 	b.commitAll("extend the foundation")
 	b.git("push", "origin", "HEAD")
-	a.run("next").ok().has("blocked", "checkout is behind")
-	a.run("claim", "0007").fails(2).errHas("published trunk")
+	a.run("next").ok().has("free once this checkout is current", "has commits this clone has not fetched").lacks("blocked")
+	a.run("claim", "0007").fails(2).errHas("has not fetched", "git fetch")
 	a.git("fetch", "origin")
-	a.run("claim", "0007").fails(2).errHas("published trunk")
+	a.run("claim", "0007").fails(2).errHas("1 commit behind origin/main", "git pull --ff-only")
 	a.git("pull", "--ff-only", "origin", "main")
 	a.run("claim", "0007").ok()
 	if !a.claimWorktree("work/0007").exists("foundation.txt") {

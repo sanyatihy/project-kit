@@ -989,7 +989,12 @@ func printPlan(plan kit.Plan, color bool) {
 		// one branch: the reader is standing in 0006's worktree and has just been
 		// told to begin 0007 in it. What is free is still worth knowing; where to
 		// begin it is not here.
-		if plan.Claiming != "" {
+		if plan.CheckoutStale {
+			// Not "start here": a claim from a stale trunk is refused, so the board
+			// names what is free and the guidance below names the update.
+			fmt.Printf("\n  %s\n", paint("free once this checkout is current", "2", color))
+			listItems(plan.Ready)
+		} else if plan.Claiming != "" {
 			fmt.Printf("\n  %s\n", paint("free, but not in this checkout", "2", color))
 			listItems(plan.Ready)
 			fmt.Printf("\n  this checkout claims %s. Take one of those in a worktree of\n",

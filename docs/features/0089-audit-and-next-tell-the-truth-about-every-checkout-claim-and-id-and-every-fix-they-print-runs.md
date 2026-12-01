@@ -74,7 +74,7 @@ Files: `internal/kit/audit.go`, `internal/kit/handoff.go`, `internal/kit/next.go
 
 ## Tasks
 
-- [ ] A behind checkout gets one line in next and audit, frozen-doc reports only this checkout's edits, and every printed command parses against its flags
+- [x] A behind checkout gets one line in next and audit, frozen-doc reports only this checkout's edits, and every printed command parses against its flags
 - [ ] A Draft may merge as a checkpoint and keep its claim, and stalled and the board read checkpoints and pauses as live
 - [ ] A reserved id is retired with its reason instead of deleted, including through drop on an unmerged doc and release of a planning branch
 - [ ] Plan prose is judged when it is published, and next lists retained merged claims

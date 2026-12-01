@@ -1,6 +1,9 @@
 package kit
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // integrationRef uses the advertised default branch online. An unavailable remote
 // cannot be replaced with a stale local trunk when deciding what has merged.
@@ -55,11 +58,45 @@ func (r *Repo) readFoundationProblem() string {
 	if ref == "" {
 		return "cannot read the published trunk — run git fetch, then kit next"
 	}
-	revs := strings.Fields(r.git("rev-parse", "HEAD", ref))
-	if len(revs) != 2 || revs[0] != revs[1] {
-		return "checkout is behind, ahead of, or cannot read the published trunk — run git fetch, update a trunk checkout, then kit next"
+	if branch := r.HeadBranch(); branch != "" && !r.isTrunk(branch) {
+		r.checkoutPlaced = true
+		return "this checkout is on " + branch + ", not the trunk — run kit start from an updated trunk checkout"
+	}
+	return r.trunkLagProblem(ref)
+}
+
+// trunkLagProblem says how a trunk checkout differs from the published trunk, with
+// counts, because the fix depends on the direction: behind is a pull, ahead is work
+// sitting on the trunk branch that has to move to a branch of its own first.
+func (r *Repo) trunkLagProblem(ref string) string {
+	published := r.Trunk()
+	if remote, err := pickRemote(r); err == nil && remote != "" && !r.Offline {
+		published = remote + "/" + published
+	}
+	out, err := r.gitRun("rev-list", "--left-right", "--count", ref+"...HEAD")
+	counts := strings.Fields(out)
+	r.checkoutPlaced = true
+	if err != nil || len(counts) != 2 {
+		r.trunkLagged = true
+		return published + " has commits this clone has not fetched — run git fetch, then git pull --ff-only, then kit next"
+	}
+	behind, ahead := counts[0], counts[1]
+	r.trunkLagged = behind != "0" || ahead != "0"
+	switch {
+	case ahead != "0":
+		return fmt.Sprintf("this checkout has %s %s does not (and is %s behind) — move them to a branch of their own, then update this checkout from %s", commitCount(ahead), published, behind, published)
+	case behind != "0":
+		r.trunkBehindOnly = true
+		return fmt.Sprintf("checkout is %s behind %s — run git pull --ff-only, then kit next", commitCount(behind), published)
 	}
 	return ""
+}
+
+func commitCount(n string) string {
+	if n == "1" {
+		return "1 commit"
+	}
+	return n + " commits"
 }
 
 func (r *Repo) checkoutHandoff(id string) string {

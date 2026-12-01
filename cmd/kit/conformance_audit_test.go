@@ -257,6 +257,18 @@ var auditCases = []struct {
 		p.git("remote", "add", "origin", origin)
 		p.reserve("0099", "A round that was cut", 30)
 	}},
+	{"checkout-stale", func(p *project) {
+		// The trunk moved on and this checkout never pulled: every doc it reads is old.
+		origin := p.t.TempDir()
+		gitIn(p.t, origin, "init", "-q", "--bare", "-b", "main", ".")
+		p.git("branch", "-M", "main")
+		p.git("remote", "add", "origin", origin)
+		p.commitAll("the plan")
+		p.write("README.md", "moved on\n")
+		p.commitAll("upstream moved")
+		p.git("push", "-q", "origin", "HEAD:refs/heads/main")
+		p.git("reset", "-q", "--hard", "HEAD~1")
+	}},
 	{"orphan-claim", func(p *project) {
 		p.commitAll("something")
 		p.git("branch", "0099-long-gone")
@@ -536,6 +548,7 @@ func TestAuditEveryCheckFires(t *testing.T) {
 			if codes := p.auditCodes(); !slices.Contains(codes, tc.code) {
 				t.Errorf("audit did not report %q; it reported %v", tc.code, codes)
 			}
+			assertPrintedCommandsParse(t, p)
 		})
 	}
 }
@@ -568,7 +581,12 @@ func TestOrphanReservationNamesTheCommandThatFreesIt(t *testing.T) {
 
 	// The fix line has to be a command somebody can run: `orphan-claim` earned its place
 	// by naming one, and a finding about a ref nobody can see is otherwise unactionable.
-	a.run("audit").ok().has("orphan-reservation", "A round that was cut", `kit drop 0009`)
+	a.run("audit").ok().has("orphan-reservation", "A round that was cut", `kit drop 0009 --reservation`)
+	// And the command has to work, not just parse: the printed fix used to exit 2.
+	a.run("drop", "0009", "--reservation", "the round was cut").ok()
+	if codes := a.auditCodes(); slices.Contains(codes, "orphan-reservation") {
+		t.Errorf("the printed fix did not clear the finding: %v", codes)
+	}
 }
 
 func TestNeedsUnparsedStaysQuietOnAValueSomebodyWrote(t *testing.T) {
