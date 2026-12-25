@@ -1,4 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>sanyatihy/foundation//renovate/default"]
+  "description": "templates/ holds manifests with placeholders for a name, which kit fills in for a new project; no lock can be made from them.",
+  "extends": ["local>sanyatihy/foundation//renovate/default"],
+  "ignorePaths": ["templates/**"]
 }
