@@ -646,9 +646,9 @@ func TestTheRemoteQuestionComesBackWhileAGrandchildHoldsThePipe(t *testing.T) {
 		t.Logf("the board came back in %s", time.Since(started).Round(time.Millisecond))
 	case <-time.After(25 * time.Second):
 		_ = cmd.Process.Kill()
-		<-done
-		t.Fatal("kit next never came back: the remote question is bounded by a deadline " +
-			"that kills git and not what git left holding the pipe")
+		killed := <-done
+		t.Fatalf("kit next never came back (%v): the remote question is bounded by a deadline "+
+			"that kills git and not what git left holding the pipe", killed)
 	}
 }
 
