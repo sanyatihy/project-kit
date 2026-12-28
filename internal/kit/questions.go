@@ -82,15 +82,25 @@ func (f *Feature) InformalQuestions() []string {
 //
 // The seam `claim`, `submit`, `finish`, `next` and `action` all refuse through. An id with
 // no doc blocks nothing: there is no section to read, and `block` refuses to write one.
-// Somebody else's claim is read at its remote tip, where its questions and answers travel.
 func (r *Repo) BlockersFor(id string) []string {
 	f := r.FeatureByID(id)
 	if f == nil {
 		return nil
 	}
-	questions := f.OpenQuestions()
-	if published, ok := r.claimQuestions(f); ok {
-		questions = published
+	var out []string
+	for _, q := range f.OpenQuestions() {
+		out = append(out, q.Text)
+	}
+	return out
+}
+
+// boardBlockers is BlockersFor as the board reads it: somebody else's claim is read at
+// its remote tip, where its questions and answers travel. Commands keep BlockersFor, so a
+// holder retrying `kit start` from its trunk checkout still resumes its own claim.
+func (r *Repo) boardBlockers(f *Feature) []string {
+	questions, ok := r.claimQuestions(f)
+	if !ok {
+		return r.BlockersFor(f.ID)
 	}
 	var out []string
 	for _, q := range questions {

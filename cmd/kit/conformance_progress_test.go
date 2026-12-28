@@ -203,3 +203,13 @@ func TestAQuestionThatCannotBePublishedStaysCommittedAndSaysSo(t *testing.T) {
 		t.Errorf("the question's commit is missing; HEAD is %q", subject)
 	}
 }
+
+func TestTheHolderResumesItsBlockedClaimFromItsTrunkCheckout(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.run("start", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.run("block", "0007", "Should widgets expire?").ok()
+	a.run("next").ok().has("Should widgets expire?")
+	a.run("start", "0007").ok().has("work/0007")
+}

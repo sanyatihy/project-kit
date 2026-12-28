@@ -54,6 +54,7 @@ any of them.
 - [x] board items carry `published` read from the remote tip, or `published_unavailable` with its cause, and existing fields are unchanged, proven by a two-clone conformance test
 - [x] `next` names the push on a holder's checkout that is strictly ahead of its remote tip
 - [x] `block` on a claim's checkout publishes the question, and another clone's `next` shows the feature blocked
+- [x] only the board reads another claim's questions at its tip, so a holder retrying `kit start` from its trunk checkout still resumes its blocked claim
 
 ## Log
 

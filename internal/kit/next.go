@@ -292,7 +292,7 @@ func Survey(r *Repo) Plan {
 		// Both are "cannot start yet, and here is why", reported the same way. A
 		// question comes first because a human already has to answer it, so the
 		// dependency is not the thing standing in the way.
-		switch questions, unmet := r.BlockersFor(f.ID), r.UnmetNeeds(f); {
+		switch questions, unmet := r.boardBlockers(f), r.UnmetNeeds(f); {
 		// No command can name a feature without an id, so offering it prints `kit start `.
 		case f.ID == "":
 			item.WaitingOn = "no usable id: — set it to the filename's number"
