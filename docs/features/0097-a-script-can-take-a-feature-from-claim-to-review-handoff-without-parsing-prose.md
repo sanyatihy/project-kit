@@ -9,8 +9,9 @@ needs:
 
 ## Problem
 
-The operator is adding an orchestrator: a script that loops over `kit next --json`,
-claims each ready feature, and starts one headless agent in its worktree. `next` and
+The operator is adding an orchestrator whose shape is not yet settled. It may be a
+script loop, a lead agent or several tiers, but every shape claims features and places
+agents in worktrees. `next` and
 `finish` already speak JSON. `start` does not. The worktree a won claim prints, the
 overlap warning and the reason for a refusal reach a script only as prose. A script that
 scrapes prose breaks the next time the wording improves, and wording is what kit revises
