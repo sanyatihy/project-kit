@@ -56,6 +56,7 @@ any of them.
 - [x] `block` on a claim's checkout publishes the question, and another clone's `next` shows the feature blocked
 - [x] only the board reads another claim's questions at its tip, so a holder retrying `kit start` from its trunk checkout still resumes its blocked claim
 - [x] a reopened claim publishes nothing before finish: the push hint and `block`'s push need a claim never submitted, not a Draft status
+- [x] every push names its refspec: the protocol and the `next` hint print `git push <remote> HEAD:refs/heads/<claim branch>`, and `block` pushes that to the remote kit picks
 
 ## Log
 

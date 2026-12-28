@@ -162,7 +162,8 @@ belong to the agent runner, not kit.
   attempt; `refs/kit/owned/<id>` preserves confirmed ownership across rebases. An unknown
   push outcome retains evidence; retry reconciles it with the remote.
 - A won or resumed claim tracks its own remote branch, written as config because the
-  remote-tracking ref may be absent, so a bare `git push` publishes. The protocol pushes
+  remote-tracking ref may be absent. Pushes still name the refspec, `HEAD:refs/heads/<branch>`:
+  a bare push follows `remote.*.push` and can reach the trunk. The protocol pushes
   each box commit until the first submission; after it, reopened or not, only `finish`
   publishes. A Submit commit in HEAD's history marks that.
 - Only a confirmed competing winner permits cleanup of an unchanged, unoccupied losing

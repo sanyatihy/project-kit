@@ -73,7 +73,14 @@ func (r *Repo) unpushedHint(plan Plan) string {
 			if head == "" || head == tip || !r.reaches(tip, head) {
 				return ""
 			}
-			return item.ID + " has commits its remote branch lacks: run git push, so every other machine reads its progress."
+			// The exact refspec: a bare push follows push.default and remote.*.push, which
+			// can send a claim branch to the trunk.
+			remote, err := pickRemote(r)
+			if err != nil || remote == "" {
+				return ""
+			}
+			return item.ID + " has commits its remote branch lacks: run git push " + remote +
+				" HEAD:refs/heads/" + item.Branch + ", so every other machine reads its progress."
 		}
 	}
 	return ""

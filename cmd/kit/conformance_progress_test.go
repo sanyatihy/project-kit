@@ -233,3 +233,28 @@ func TestAReopenedClaimPublishesNothingBeforeFinish(t *testing.T) {
 		t.Errorf("block published a reopened revision before finish: %s -> %s", before, after)
 	}
 }
+
+func TestEveryPushNamesTheClaimBranchWhateverThePushConfig(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.run("start", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	// A bare push here would go to the trunk.
+	w.git("config", "remote.origin.push", "HEAD:refs/heads/main")
+	trunk := w.gitOut(nil, "ls-remote", "origin", "refs/heads/main")
+
+	w.write("widget.go", "package widget\n")
+	w.commitAll("Start the widget")
+	if plan := w.plan("next", "--json"); !strings.Contains(plan.Guidance, "git push origin HEAD:refs/heads/work/0007") {
+		t.Errorf("the hint does not print the exact push: %q", plan.Guidance)
+	}
+
+	w.run("block", "0007", "Should widgets expire?").ok()
+	if got := w.gitOut(nil, "ls-remote", "origin", "refs/heads/main"); got != trunk {
+		t.Errorf("block pushed the claim to the trunk: %s -> %s", trunk, got)
+	}
+	if local, remote := w.gitOut(nil, "rev-parse", "HEAD"),
+		w.gitOut(nil, "ls-remote", "origin", "refs/heads/work/0007"); !strings.HasPrefix(remote, local) {
+		t.Errorf("block left the claim at %q, not %s", remote, local)
+	}
+}
