@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/sanyatihy/project-kit/internal/kit"
 )
@@ -93,11 +95,42 @@ func finishFailedJSON(r *kit.Repo, err error) int {
 }
 
 // jsonMode reports whether a command's own arguments ask for --json, so that a usage
-// failure answers in JSON too. An explicit help flag stays prose.
-func jsonMode(args []string) bool {
-	return !slices.ContainsFunc(args, isHelpFlag) && slices.ContainsFunc(args, func(a string) bool {
-		return a == "--json" || a == "-json" || a == "--json=true" || a == "-json=true"
-	})
+// failure answers in JSON too. It parses a throwaway copy of the command's flags, naming
+// those that take a value, so `--work --json` is a work outcome and `--json=false` is
+// prose. Only when parsing fails does it scan, skipping each value flag's argument. An
+// explicit help flag stays prose.
+func jsonMode(args []string, valueFlags ...string) bool {
+	if slices.ContainsFunc(args, isHelpFlag) {
+		return false
+	}
+	fs := flag.NewFlagSet("", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	want := fs.Bool("json", false, "")
+	for _, name := range valueFlags {
+		fs.String(name, "", "")
+	}
+	if _, err := parseJSONArgs(fs, args); err == nil {
+		return *want
+	}
+	on := false
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			break
+		}
+		if !strings.HasPrefix(args[i], "-") {
+			continue
+		}
+		name, value, hasValue := strings.Cut(strings.TrimLeft(args[i], "-"), "=")
+		switch {
+		case slices.Contains(valueFlags, name) && !hasValue:
+			i++
+		case name == "json" && !hasValue:
+			on = true
+		case name == "json":
+			on, _ = strconv.ParseBool(value)
+		}
+	}
+	return on
 }
 
 // parseJSONArgs is parseArgs that returns a bad flag instead of printing usage and exiting.

@@ -175,7 +175,7 @@ func runStart(args []string) int {
 	plan := fs.String("plan", "", "draft a reviewed planning round")
 	work := fs.String("work", "", "record directly requested work")
 	jsonOut := fs.Bool("json", false, "claim <id> and print its outcome as JSON")
-	if jsonMode(args) {
+	if jsonMode(args, "plan", "work") {
 		rest, err := parseJSONArgs(fs, args)
 		if err != nil || *plan != "" || *work != "" || len(rest) != 1 {
 			return startOutcome{}.refused(usageError(err, "kit start <id> --json"))

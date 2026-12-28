@@ -403,3 +403,19 @@ func TestCheckoutReadyProvesTheCheckoutBelongsToThisRepositoryAndBranch(t *testi
 		}
 	})
 }
+
+func TestJSONModeIsDecidedByRealFlagParsing(t *testing.T) {
+	t.Parallel()
+	// A flag value that reads like --json is a value, and --json=false is prose.
+	p := setUp(t)
+	p.run("start", "--work", "--json").ok().has("branch: spike/json")
+
+	a, _ := twoAgents(t)
+	r := a.run("start", "0007", "--json", "--json=false").ok().has("claimed  work/0007")
+	if strings.HasPrefix(strings.TrimSpace(r.Stdout), "{") {
+		t.Errorf("--json=false printed JSON%s", r.context())
+	}
+	if r := a.run("start", "--json", "--bad", "--help"); strings.HasPrefix(strings.TrimSpace(r.Stdout), "{") {
+		t.Errorf("an explicit help printed JSON%s", r.context())
+	}
+}
