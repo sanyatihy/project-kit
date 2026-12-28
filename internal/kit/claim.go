@@ -38,6 +38,9 @@ type Claimed struct {
 	Worktree        string
 	WorktreeCreated bool
 	WorktreeErr     error
+
+	// Recovered is true when an earlier attempt from this clone already held the claim.
+	Recovered bool
 }
 
 // ClaimFeature acquires an immutable ID branch with a unique, recoverable git receipt.
@@ -127,6 +130,9 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 		return nil, err
 	}
 	if res, handled, err := r.resumeClaim(target, remote); handled {
+		if res != nil {
+			res.Recovered = true
+		}
 		return res, err
 	}
 	if !r.HasHistory() {

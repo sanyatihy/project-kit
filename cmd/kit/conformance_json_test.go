@@ -10,6 +10,7 @@ package main
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -103,5 +104,64 @@ func TestACleanAuditReportsAnEmptyListAndNoError(t *testing.T) {
 	isArray(t, got, "findings")
 	if raw, ok := got["error"]; ok {
 		t.Errorf("a clean audit carries error: %s", raw)
+	}
+}
+
+// startResult runs `kit start --json` and checks the keys every outcome carries.
+func startResult(p *project, want int, args ...string) map[string]any {
+	p.t.Helper()
+	r := p.run(append([]string{"start"}, args...)...).fails(want)
+	var out map[string]any
+	if err := json.Unmarshal([]byte(r.Stdout), &out); err != nil {
+		p.t.Fatalf("%s emitted invalid JSON: %v\n%s", r.cmd(), err, r.Stdout)
+	}
+	for _, key := range []string{"outcome", "id", "branch", "worktree", "checkout_ready"} {
+		if _, ok := out[key]; !ok {
+			p.t.Errorf("%s lacks %q: %s", r.cmd(), key, r.Stdout)
+		}
+	}
+	_, hasCode := out["code"]
+	_, hasFix := out["fix"]
+	if failed := out["outcome"] == "not_yours" || out["outcome"] == "refused" || out["checkout_ready"] == false; hasCode != failed || hasFix != failed {
+		p.t.Errorf("%s: code and fix belong to failures exactly: %s", r.cmd(), r.Stdout)
+	}
+	return out
+}
+
+func TestStartJSONReportsEveryOutcomeWithTheProseExitCodes(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+
+	won := startResult(a, 0, "0007", "--json")
+	worktree := filepath.Join(a.Root, WorktreesDirName, "work/0007")
+	if won["outcome"] != "won" || won["id"] != "0007" || won["branch"] != "work/0007" ||
+		won["worktree"] != worktree || won["checkout_ready"] != true {
+		t.Errorf("a won claim reads %v", won)
+	}
+	if again := startResult(a, 0, "0007", "--json"); again["outcome"] != "recovered" || again["checkout_ready"] != true {
+		t.Errorf("a retried claim reads %v", again)
+	}
+
+	lost := startResult(b, 1, "0007", "--json")
+	if lost["outcome"] != "not_yours" || lost["checkout_ready"] != false || lost["worktree"] != "" {
+		t.Errorf("a lost claim reads %v", lost)
+	}
+
+	if refused := startResult(b, 2, "9999", "--json"); refused["outcome"] != "refused" || refused["id"] != "9999" {
+		t.Errorf("an unknown id reads %v", refused)
+	}
+	b.run("start", "--plan", "round", "--json").fails(2)
+}
+
+func TestStartJSONSeparatesAWonClaimFromAMissingCheckout(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.write(WorktreesDirName+"/work/0007", "somebody's file\n")
+	got := startResult(a, 0, "0007", "--json")
+	if got["outcome"] != "won" || got["checkout_ready"] != false {
+		t.Errorf("a claim won without its worktree reads %v", got)
+	}
+	if a.read(WorktreesDirName+"/work/0007") != "somebody's file\n" {
+		t.Error("the obstructing file was not preserved")
 	}
 }

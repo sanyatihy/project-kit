@@ -26,7 +26,7 @@ func canonicalCommand(name string) string {
 const overview = `kit — bootstrap projects and run them with agents.
 
 Commands:
-  kit start <id> | --plan <round> | --work <outcome>   take or begin work
+  kit start <id> [--json] | --plan <round> | --work <outcome>   take or begin work
   kit finish [--json] [-- <gate argv>]  gate, submit and publish for review
   kit init  [PATH] [--stack STACK] [--forge FORGE]  set a project up, or fill in the gaps
   kit new   <title...>                start a feature doc, ID and date filled in
@@ -168,9 +168,10 @@ claims a PR exists: the agent opens one through its forge interface. Humans appr
 and merge. A review handoff does not stop independent approved work from trunk.
 No remote: report the missing PR handoff. Add the intended remote and retry.
 `,
-	"start": `kit start <id> | --plan "<round>" | --work "<outcome>"
+	"start": `kit start <id> [--json] | --plan "<round>" | --work "<outcome>"
 
 Approved id: use the existing claim guards and enter the printed worktree.
+--json prints one outcome object instead, with the same exit codes.
 Plan: plan/<round> in a worktree of its own; use kit new there and write the plans.
 Direct work: spike/<outcome> in a worktree of its own; implement and commit there.
 Both branch from the published trunk whatever this checkout's state, record intent in

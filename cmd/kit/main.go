@@ -164,11 +164,15 @@ func runStart(args []string) int {
 	fs := newFlagSet("start", args)
 	plan := fs.String("plan", "", "draft a reviewed planning round")
 	work := fs.String("work", "", "record directly requested work")
+	jsonOut := fs.Bool("json", false, "claim <id> and print its outcome as JSON")
 	rest := parseArgs(fs, args)
 	if *plan == "" && *work == "" && len(rest) == 1 {
+		if *jsonOut {
+			return startJSON(rest[0])
+		}
 		return claimAs("start", rest)
 	}
-	if (*plan == "") == (*work == "") || len(rest) != 0 {
+	if (*plan == "") == (*work == "") || len(rest) != 0 || *jsonOut {
 		fmt.Fprintln(os.Stderr, commandHelp["start"])
 		return 2
 	}
