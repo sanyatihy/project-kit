@@ -65,5 +65,6 @@ drafting plans. Kit must bound every shape of fleet from the first day one runs.
 ## Open questions
 
 - [ ] 2026-12-28 · Which roles does kit know? Leaning: operator, planner, lead, worker; add reviewer only when a review tier exists.
+- [ ] 2026-12-28 · With docs/POLICY.md present, what is an actor that sets no KIT_ROLE? Leaning: worker, the least privilege, so a forgotten variable never grants more.
 
 ## Log
