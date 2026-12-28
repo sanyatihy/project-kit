@@ -311,3 +311,16 @@ func TestARenamedDocStillReadsAtTheTip(t *testing.T) {
 		t.Errorf("a tip without the doc reads %s", got)
 	}
 }
+
+func TestALocalQuestionStillBlocksAClaimReadAtItsTip(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+	a.run("start", "0007").ok()
+	b.git("fetch", "-q", "origin")
+	b.run("block", "0007", "Should widgets expire?").ok()
+	plan := b.plan("next", "--json")
+	if item := claimItem(t, plan, "0007"); item.WaitingOn != "Should widgets expire?" {
+		t.Errorf("the board dropped this checkout's question for the tip's: %+v", item)
+	}
+	b.run("start", "0007").fails(1).has("blocked")
+}

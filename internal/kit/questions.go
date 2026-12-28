@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -94,25 +95,24 @@ func (r *Repo) BlockersFor(id string) []string {
 	return out
 }
 
-// boardBlockers is BlockersFor as the board reads it: somebody else's claim is read at
-// its remote tip, where its questions and answers travel. Commands keep BlockersFor, so a
-// holder retrying `kit start` from its trunk checkout still resumes its own claim.
+// boardBlockers is BlockersFor as the board reads it: somebody else's claim adds the
+// open questions at its remote tip, where its questions and answers travel. A union, so
+// the board never offers less than the commands refuse over; commands keep BlockersFor,
+// so a holder retrying `kit start` from its trunk checkout still resumes its own claim.
 func (r *Repo) boardBlockers(f *Feature) []string {
-	questions, ok := r.claimQuestions(f)
-	if !ok {
-		return r.BlockersFor(f.ID)
-	}
-	var out []string
+	out := r.BlockersFor(f.ID)
+	questions, _ := r.claimQuestions(f)
 	for _, q := range questions {
-		out = append(out, q.Text)
+		if !slices.Contains(out, q.Text) {
+			out = append(out, q.Text)
+		}
 	}
 	return out
 }
 
 // claimQuestions are the open questions on the remote tip of another checkout's claim:
 // the holder asks and answers there (0096). False on the holder's own checkout, whose
-// working doc is fresher, and whenever no tip carrying the doc can be read, which leaves
-// this checkout's copy as the answer.
+// working doc is fresher, and whenever no tip carrying the doc can be read.
 func (r *Repo) claimQuestions(f *Feature) ([]OpenQuestion, bool) {
 	if r.Mine(f.ID) {
 		return nil, false
