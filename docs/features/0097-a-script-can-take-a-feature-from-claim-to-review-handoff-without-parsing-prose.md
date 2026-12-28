@@ -53,5 +53,6 @@ most.
 - [x] a conformance test drives next, start, commit and finish through JSON alone, including a lost claim, a missing checkout, an unreachable remote and a publish followed by a failed audit
 - [x] `checkout_ready` is true only for an existing checkout of the claim branch, never a stale worktree registration
 - [x] A claim refuses with `remote_unreachable` before any check could answer "not yours" from local state
+- [x] In JSON mode, usage and flag errors of `start` and `finish` print the failure object
 
 ## Log

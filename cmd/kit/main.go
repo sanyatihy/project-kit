@@ -120,7 +120,11 @@ func runFinish(args []string) int {
 	}
 	fs := newFlagSet("finish", before)
 	jsonOut := fs.Bool("json", false, "print the actual review handoff as JSON")
-	if rest := parseArgs(fs, before); len(rest) > 0 {
+	if jsonMode(before) {
+		if rest, err := parseJSONArgs(fs, before); err != nil || len(rest) > 0 {
+			return finishFailedJSON(nil, usageError(err, "kit finish [--json] [-- <gate argv>]"))
+		}
+	} else if rest := parseArgs(fs, before); len(rest) > 0 {
 		fmt.Fprintln(os.Stderr, commandHelp["finish"])
 		return 2
 	}
@@ -171,6 +175,13 @@ func runStart(args []string) int {
 	plan := fs.String("plan", "", "draft a reviewed planning round")
 	work := fs.String("work", "", "record directly requested work")
 	jsonOut := fs.Bool("json", false, "claim <id> and print its outcome as JSON")
+	if jsonMode(args) {
+		rest, err := parseJSONArgs(fs, args)
+		if err != nil || *plan != "" || *work != "" || len(rest) != 1 {
+			return startOutcome{}.refused(usageError(err, "kit start <id> --json"))
+		}
+		return startJSON(rest[0])
+	}
 	rest := parseArgs(fs, args)
 	if *plan == "" && *work == "" && len(rest) == 1 {
 		if *jsonOut {

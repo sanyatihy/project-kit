@@ -334,3 +334,23 @@ func TestAnUnreachableRemoteNeverReadsAsNotYours(t *testing.T) {
 	}
 	a.withGit(unreachable, "claim", "0007").fails(2)
 }
+
+func TestJSONModeAnswersAUsageErrorInJSON(t *testing.T) {
+	t.Parallel()
+	p := setUp(t)
+	for _, args := range [][]string{{"start", "--json"}, {"start", "--json", "--bad"}, {"start", "--json", "--plan", "x"}} {
+		if got := startResult(p, 2, args[1:]...); got["outcome"] != "refused" || got["code"] != "other" {
+			t.Errorf("kit %v reads %v", args, got)
+		}
+	}
+	for _, args := range [][]string{{"finish", "--json", "extra"}, {"finish", "--json", "--bad"}} {
+		var got map[string]string
+		if err := json.Unmarshal([]byte(p.run(args...).fails(2).Stdout), &got); err != nil {
+			t.Fatalf("kit %v emitted invalid JSON: %v", args, err)
+		}
+		if got["code"] != "other" || got["publication"] != "not_attempted" || got["fix"] == "" {
+			t.Errorf("kit %v reads %v", args, got)
+		}
+	}
+	p.run("start", "--json", "--help").ok()
+}

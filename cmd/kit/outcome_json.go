@@ -2,7 +2,10 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
+	"io"
+	"slices"
 
 	"github.com/sanyatihy/project-kit/internal/kit"
 )
@@ -87,4 +90,36 @@ func finishFailedJSON(r *kit.Repo, err error) int {
 	}
 	emit(out)
 	return 2
+}
+
+// jsonMode reports whether a command's own arguments ask for --json, so that a usage
+// failure answers in JSON too. An explicit help flag stays prose.
+func jsonMode(args []string) bool {
+	return !slices.ContainsFunc(args, isHelpFlag) && slices.ContainsFunc(args, func(a string) bool {
+		return a == "--json" || a == "-json" || a == "--json=true" || a == "-json=true"
+	})
+}
+
+// parseJSONArgs is parseArgs that returns a bad flag instead of printing usage and exiting.
+func parseJSONArgs(fs *flag.FlagSet, args []string) ([]string, error) {
+	fs.Init(fs.Name(), flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var positional []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return positional, err
+		}
+		if fs.NArg() == 0 {
+			return positional, nil
+		}
+		positional = append(positional, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
+}
+
+func usageError(err error, usage string) error {
+	if err != nil {
+		return fmt.Errorf("%w; usage: %s", err, usage)
+	}
+	return errors.New("usage: " + usage)
 }
