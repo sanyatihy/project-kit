@@ -364,3 +364,42 @@ func TestAFailedFinishNamesTheCandidateTheGateStartedOn(t *testing.T) {
 		t.Errorf("a gate that moved HEAD reads %v, want candidate %s", got, head)
 	}
 }
+
+func TestCheckoutReadyProvesTheCheckoutBelongsToThisRepositoryAndBranch(t *testing.T) {
+	t.Parallel()
+	t.Run("another repository at the path", func(t *testing.T) {
+		t.Parallel()
+		a, _ := twoAgents(t)
+		worktree := startResult(a, 0, "0007", "--json")["worktree"].(string)
+		if err := os.Rename(worktree, worktree+"-moved"); err != nil {
+			t.Fatal(err)
+		}
+		gitIn(t, a.Root, "init", "-q", "-b", "work/0007", worktree)
+		if got := startResult(a, 0, "0007", "--json"); got["checkout_ready"] != false {
+			t.Errorf("an unrelated repository at the checkout path reads %v", got)
+		}
+	})
+	t.Run("a tag named like the branch", func(t *testing.T) {
+		t.Parallel()
+		a, _ := twoAgents(t)
+		startResult(a, 0, "0007", "--json")
+		a.git("tag", "work/0007")
+		if got := startResult(a, 0, "0007", "--json"); got["checkout_ready"] != true {
+			t.Errorf("a tag sharing the branch name reads %v", got)
+		}
+	})
+	t.Run("a symlinked worktree directory", func(t *testing.T) {
+		t.Parallel()
+		a, _ := twoAgents(t)
+		elsewhere := t.TempDir()
+		if err := os.MkdirAll(a.path(WorktreesDirName), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(elsewhere, a.path(WorktreesDirName+"/work")); err != nil {
+			t.Fatal(err)
+		}
+		if got := startResult(a, 0, "0007", "--json"); got["outcome"] != "won" || got["checkout_ready"] != true {
+			t.Errorf("a good claim through a symlinked directory reads %v", got)
+		}
+	})
+}

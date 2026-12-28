@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -84,17 +85,37 @@ func (r *Repo) foundationCode() string {
 	return CodeOther
 }
 
-// CheckoutReady reports whether path is an existing checkout of branch. Git keeps the
-// registration of a worktree whose directory was moved or deleted, and that is nowhere an
-// agent can work.
+// CheckoutReady reports whether path is a checkout of this repository with branch checked
+// out at its top level. Git keeps the registration of a worktree whose directory was moved
+// or deleted, and another repository can stand at the same path; neither is somewhere an
+// agent can work. Paths compare after resolving symlinks, because git records real paths.
 func (r *Repo) CheckoutReady(branch, path string) bool {
-	if info, err := os.Stat(path); err != nil || !info.IsDir() || r.worktreeBranch(path) != branch {
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
-	defer cancel()
-	out, err := gitCommand(ctx, path, "symbolic-ref", "--quiet", "--short", "HEAD").Output()
-	return err == nil && strings.TrimSpace(string(out)) == branch
+	ask := func(dir string, args ...string) string {
+		ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
+		defer cancel()
+		out, err := gitCommand(ctx, dir, args...).Output()
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(out))
+	}
+	common := []string{"rev-parse", "--path-format=absolute", "--git-common-dir"}
+	return ask(path, "symbolic-ref", "--quiet", "HEAD") == "refs/heads/"+branch &&
+		samePath(ask(path, "rev-parse", "--show-toplevel"), path) &&
+		samePath(ask(path, common...), ask(r.Root, common...))
+}
+
+// samePath compares two nonempty paths after resolving symlinks.
+func samePath(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ra == rb
 }
 
 // remoteAnswers refuses a claim while a configured remote does not answer. Integration and

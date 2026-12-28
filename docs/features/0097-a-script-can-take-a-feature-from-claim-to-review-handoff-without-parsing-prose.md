@@ -56,5 +56,6 @@ most.
 - [x] In JSON mode, usage and flag errors of `start` and `finish` print the failure object
 - [x] A failed finish names the candidate the gate started on, even when the gate moved HEAD
 - [x] The dispatch loop opens a pull request only on `published: true`, and `not_attempted` means only that this run pushed nothing
+- [x] `checkout_ready` proves the checkout is this repository's, at its top level, on `refs/heads/<branch>`, comparing real paths
 
 ## Log
