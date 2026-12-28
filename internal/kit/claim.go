@@ -220,7 +220,7 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 			// can distinguish our accepted push from somebody else's acquisition.
 			return nil, fmt.Errorf("claim outcome for %s is unconfirmed; local attempt preserved — retry kit claim %s to reconcile it: %v", branch, id, pushErr)
 		}
-		_, _ = r.gitRun("branch", "--set-upstream-to="+remote+"/"+branch, branch)
+		r.trackOwnBranch(branch, remote)
 	}
 	return r.finishClaim(branch, remote)
 }

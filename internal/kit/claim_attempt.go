@@ -66,7 +66,9 @@ func (r *Repo) prepareClaim(f *Feature) (string, error) {
 }
 
 // resumeClaim reconciles a receipt with authoritative remote evidence. Unknown
-// evidence keeps both the local ref and receipt, making another retry safe.
+// evidence keeps both the local ref and receipt, making another retry safe. A resumed
+// claim tracks its own remote branch, as a fresh one does, so a bare git push publishes
+// each box commit (0096).
 func (r *Repo) resumeClaim(f *Feature, remote string) (*Claimed, bool, error) {
 	attempt := r.attempt(f.ID)
 	if attempt == "" {
@@ -89,6 +91,7 @@ func (r *Repo) resumeClaim(f *Feature, remote string) (*Claimed, bool, error) {
 	}
 	confirmed := strings.TrimSpace(r.git("rev-parse", "--verify", "--quiet", confirmedRef(f.ID))) == attempt
 	if confirmed && r.hasRef("refs/heads/"+branch) {
+		r.trackOwnBranch(branch, remote)
 		res, err := r.finishClaim(branch, remote)
 		return res, true, err
 	}
@@ -106,6 +109,7 @@ func (r *Repo) resumeClaim(f *Feature, remote string) (*Claimed, bool, error) {
 		if others := r.otherClaims(f.ID, branch); len(others) > 0 {
 			return nil, true, fmt.Errorf("%s also claims %s — settle the split claim before resuming", strings.Join(others, ", "), f.ID)
 		}
+		r.trackOwnBranch(branch, remote)
 		res, err := r.finishClaim(branch, remote)
 		return res, true, err
 	}

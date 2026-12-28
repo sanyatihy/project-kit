@@ -58,6 +58,8 @@ Plan when asked. For work that began without a plan, use the spike route below.
 10. Do the first unticked Tasks box. Tick it in the commit implementing it, then continue
     to the next box until the feature is ready for review or blocked. One box, one commit;
     the subject names the outcome. Explain only what the diff and feature doc cannot.
+    While the feature is Draft, `git push` each box commit: the push is how every other
+    machine reads its progress. After submission, only `kit finish` publishes.
 11. State assumptions and an observable definition of done before coding; verify it.
     Change only what the task requires. Match the project's style and avoid speculative
     abstractions or adjacent cleanup.

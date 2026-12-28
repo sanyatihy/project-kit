@@ -157,6 +157,9 @@ belong to the agent runner, not kit.
 - Acquisition pushes a unique empty receipt commit. `refs/kit/claims/<id>` preserves the
   attempt; `refs/kit/owned/<id>` preserves confirmed ownership across rebases. An unknown
   push outcome retains evidence; retry reconciles it with the remote.
+- A won or resumed claim tracks its own remote branch, written as config because the
+  remote-tracking ref may be absent, so a bare `git push` publishes. The protocol pushes
+  each box commit while the feature is Draft; after submission only `finish` publishes.
 - Only a confirmed competing winner permits cleanup of an unchanged, unoccupied losing
   attempt. A worktree failure cannot undo a won claim. Receipt commits and their empty
   rebased equivalents are bookkeeping, not product work.
