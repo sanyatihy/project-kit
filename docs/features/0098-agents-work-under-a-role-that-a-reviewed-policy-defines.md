@@ -10,50 +10,50 @@ needs: 0097
 ## Problem
 
 Kit has no notion of who may plan and who only builds, so every agent in a fleet can
-draft, drop or park plans. Tiers of agents, whatever orchestrator runs them, need a
-lead who shapes the work and workers who build it. They also need a policy the human
-approves and agents cannot rewrite.
+draft, drop or park plans. And nothing tells a fleet that review is already full, so it
+keeps producing work for a human who is behind. Both need a policy the human approves and
+agents cannot rewrite.
 
 ## Non-goals
 
 - Proving who an actor is. Kit's refusals guard honest agents; protected branches,
   CODEOWNERS, required reviews and a forge identity per tier guard against everything
   else.
-- A permissions language. Two fixed roles cover today's tiers, and a third is added when
-  a real tier needs one.
-- Concurrency, claim caps and stopping agents. The orchestrator owns those.
+- Enforcing the review cap. Kit advises; the orchestrator that opens pull requests admits
+  them. A race-proof cap inside kit is parked as 0102.
+- A permissions language, concurrency or claim caps.
 
 ## Design
 
-- **Two roles, one table.** `KIT_ROLE` is `worker` or `lead`, and authorization is one
-  table keyed by operation, aliases included. A worker may claim, build, pause, block,
-  release its own claim, reopen, submit, finish, do direct work and harvest. A lead may
-  also plan (`start --plan`, `new`), drop, park and activate.
-- **POLICY.md switches roles on.** Without `docs/POLICY.md`, roles change nothing. With
-  it, an actor that sets no `KIT_ROLE` is a worker, so a forgotten variable never grants
-  more. An unknown `KIT_ROLE` value refuses with `unknown_role`.
-- **Adoption is a choice, never a side effect.** `kit init` writes `docs/POLICY.md` only
-  when it creates the project. A routine refresh never adds it. An existing project opts
-  in by committing the file through review, so no upgrade switches on restrictions
-  unannounced.
-- **The policy is read from the trunk.** The effective policy is the approved one, never
-  a branch's copy, so an agent cannot widen its own rights. `kit help policy` recommends
-  a CODEOWNERS entry for the file.
-- **A strict, tiny format.** One `key: value` line per setting. An unknown key, a
-  duplicate key or a malformed value refuses every write with a code from 0097's
-  registry. An unreadable trunk copy refuses too, because guessing a policy is worse
-  than stopping. Rejected: TOML, which goes against "state is markdown and git".
+- **Two roles, one table.** `KIT_ROLE` is `worker` or `lead`. A worker claims, builds,
+  pauses, blocks, releases its own claim, reopens, submits, finishes, does direct work and
+  harvests. A lead may also plan (`start --plan`, `new`), drop, park and activate. A
+  refusal names the role and the rule.
+- **The policy is the approved one.** Kit reads `docs/POLICY.md` from the trunk, never a
+  branch's copy, so an agent cannot widen its own rights. A new project's policy takes
+  effect when its first round merges. Existing projects opt in by merging the file;
+  `kit init` writes it only when it creates the project.
+- **With a policy, an unset role is a worker.** A forgotten variable never grants more.
+  A human planning by hand sets `KIT_ROLE=lead`.
+- **A strict, tiny format.** One `key: value` line per setting, and `review slots` is the
+  only key. An unknown or duplicate key, a malformed value or an unreadable trunk copy
+  refuses role-gated writes with a code. The human repairs it through the forge, which
+  kit's refusal does not touch.
+- **The review cap is advice.** When the submissions awaiting review reach
+  `review slots` (3 by default), `next` tells agents to wait instead of starting work,
+  and `start` warns. If the queue cannot be read, `next` says so rather than reporting
+  room.
 - **Files:** `internal/kit/policy.go` (new), `internal/kit/start.go`,
   `internal/kit/newdoc.go`, `internal/kit/drop.go`, `internal/kit/park.go`,
-  `internal/kit/scaffold.go`, `cmd/kit/main.go`, `cmd/kit/help.go`,
-  `templates/POLICY.md` (new), `docs/TECH.md`.
+  `internal/kit/next.go`, `internal/kit/scaffold.go`, `cmd/kit/main.go`,
+  `cmd/kit/help.go`, `templates/POLICY.md` (new), `docs/TECH.md`.
 
 ## Tasks
 
-- [ ] `docs/POLICY.md` is parsed strictly from the trunk; unknown or duplicate keys, malformed values and an unreadable copy refuse writes with codes
-- [ ] one table gates every operation by role, an unset role is a worker, an unknown role is refused, and no policy file means no gate
-- [ ] `kit init` writes the policy for a new project only, proven by a refresh of an existing project leaving it absent
-- [ ] `kit help policy` documents the roles, the format and the forge settings that protect the policy
+- [ ] `docs/POLICY.md` is parsed strictly from the trunk, and an invalid or unreadable copy refuses role-gated writes with a code
+- [ ] one table gates operations by role, an unset role is a worker, and no policy on the trunk means no gate
+- [ ] a full or unreadable review queue makes `next` say wait or unknown, and `start` warns
+- [ ] `kit init` writes the policy for a new project only, and `kit help policy` documents roles, the cap and the forge settings that protect the file
 
 ## Open questions
 
@@ -67,10 +67,9 @@ approves and agents cannot rewrite.
   live claims in total was dropped as orchestrator concurrency.
 - 2026-12-28 — an unset role is a worker, and the default policy caps the review queue at
   3, per the operator.
-- 2026-12-28 — after external review: actor identity and ownership moved to 0100 and
-  routed questions to 0101. `kit freeze`, the humans list, the claim cap and the
-  identity-based audit checks were cut, since the forge enforces human authority and
-  orchestrators stop sessions.
-- 2026-12-28 — after the second review: the review cap moved to 0102, which has its own
-  failure modes and tests. The role table now covers every operation, and the policy is
-  only added by creating a project, never by a refresh.
+- 2026-12-28 — after external review: identity moved to 0100 and routed questions to 0101.
+  `kit freeze`, the humans list, the claim cap and the identity-based audit checks were
+  cut, since the forge enforces human authority and orchestrators stop sessions.
+- 2026-12-28 — after the third review: the cap of 3 stays in the policy as advice, and
+  hard admission belongs to the orchestrator that opens pull requests. A race-proof cap
+  in kit, 0102, is parked.

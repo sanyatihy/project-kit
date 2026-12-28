@@ -62,3 +62,9 @@ work is the place to admit it.
 - [ ] `unadmitted` is reported by `next` and `audit`, registered with firing and quiet cases, and unreadable slots refuse with `review_capacity_unknown`
 
 ## Log
+
+- 2026-12-28 — parked after the third review, per the operator's "do not over-engineer".
+  The cap of 3 is advice in 0098, and the orchestrator that opens pull requests admits
+  them. Before activation, resolve: lowering the cap lets concurrent publishers each take
+  a free lower slot; a candidate OID does not identify its branch; a lost race leaves a
+  local Submitted commit; and recording an answer edits more than `## Open questions`.

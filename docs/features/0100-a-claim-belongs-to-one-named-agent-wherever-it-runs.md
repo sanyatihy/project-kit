@@ -1,0 +1,60 @@
+---
+id: 0100
+title: A claim belongs to one named agent, wherever it runs
+status: Draft
+created: 2026-12-28
+submitted:
+needs: 0097
+---
+
+## Problem
+
+A claim belongs to a clone, not an agent. Orchestrators put several agents in one clone
+(Pi Roam threads share a folder), and a second agent retrying `kit start` is told the claim
+is its own and walks into the first agent's worktree. And an agent restarted on another
+machine cannot pick its own claim back up.
+
+## Non-goals
+
+- Proving identity. `KIT_ACTOR` is self-asserted; separate forge credentials per tier are
+  the boundary.
+- Handing a claim to a different agent. That is in the backlog until an orchestrator
+  needs it; a dead worker is restarted under its own name instead.
+- Per-commit attribution. Git already records authors.
+
+## Design
+
+- **The actor is named once, at acquisition.** With `KIT_ACTOR` set (for example
+  `worker-3@gb10`), the claim commit carries `Kit-Actor:`, and so does a harvest commit
+  that creates a claim. `next --json` items carry `owner`.
+- **Recovery follows the actor, not the clone.** A retried `start` recovers only when the
+  caller's `KIT_ACTOR` matches the claim's owner. Any other actor gets `not_yours`
+  (exit 1), even in the same clone. The same actor on another machine recovers by
+  creating its worktree from the remote tip, so a restarted worker resumes its claim.
+  An actor name is one agent at a time; running it twice is the orchestrator's bug, and
+  `kit help dispatch` says so.
+- **Kit writes check the owner.** `pause`, `release`, `submit` and `finish` on a claim
+  refuse `owner_changed` when the caller is not its owner, naming the claim.
+- **No actor, no change.** Without `KIT_ACTOR`, and for claims made before this feature,
+  recovery stays bound to the clone as today. `kit help dispatch` says orchestrators must
+  set a distinct `KIT_ACTOR` per agent and finish older claims before running a fleet.
+- **Files:** `internal/kit/claim.go`, `internal/kit/claim_attempt.go`,
+  `internal/kit/claims.go`, `internal/kit/harvest.go`, `internal/kit/release.go`,
+  `internal/kit/pause.go`, `internal/kit/submit.go`, `internal/kit/finish.go`,
+  `internal/kit/next.go`, `docs/TECH.md`.
+
+## Tasks
+
+- [ ] claim and harvest commits carry `Kit-Actor:` when `KIT_ACTOR` is set, and `next --json` items carry `owner`
+- [ ] a retried `start` recovers only for the owning actor, proven by two actors in one clone
+- [ ] the owning actor recovers its claim from another clone, proven by a two-clone conformance test
+- [ ] kit writes on a claim refuse `owner_changed` for any other actor, and unnamed actors and older claims keep today's rules
+
+## Log
+
+- 2026-12-28 — after the second review: ownership bound to actor and generation, with a
+  `kit hand` transfer.
+- 2026-12-28 — after the third review: `kit hand`, generations, `Kit-Hand-To:`,
+  per-commit trailers and actor-specific worktrees were cut. Git cannot check one branch
+  out twice in a clone, and a dead worker is recovered by restarting it under its own
+  name. Handing a claim to another agent is a backlog entry.
