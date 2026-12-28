@@ -1,0 +1,58 @@
+---
+id: 0096
+title: A claim's progress reads the same from every machine
+status: Draft
+created: 2026-12-27
+submitted:
+needs:
+---
+
+## Problem
+
+A claim is pushed once, carrying only its doc, and its work stays local until review. So
+the board's progress and `stalled` are true only on the machine holding the claim, and a
+question asked there never leaves it. The backlog trigger "a second machine joins" has
+fired: orchestrators run agents on several machines and read `kit next --json` from
+any of them.
+
+## Non-goals
+
+- Deciding whether an agent is alive. Kit publishes evidence, and the orchestrator
+  watches its own sessions.
+- Fetching from `next` or `audit`. Claim inspection adds no fetch; the existing
+  reservation refresh is unchanged.
+- Pushing review revisions early. After submission, `finish` alone publishes, so a
+  revision is never visible before it is validated.
+
+## Design
+
+- **The push is the heartbeat, before submission only.** The protocol pushes each box
+  commit while the feature is Draft, and `kit start` sets the claim's upstream so a bare
+  `git push` is right. Rejected: a `post-commit` hook (per clone, unversioned, may run
+  sandboxed with no network); a `kit tick` verb for what git already does.
+- **Existing fields keep their meaning.** `done`, `total` and `moved` read as 0081
+  decided, so no consumer's reading changes.
+- **Published evidence is added beside them.** Items in `yours`, `taken` and `blocked`
+  gain `published: {done, total, moved}`, read together from the remote tip so the counts
+  are a fraction that existed. When the tip cannot be read, `published` is absent and
+  `published_unavailable` says `unfetched`, `unreachable` or `offline`. Today that case
+  is silent and reads like a live agent.
+- **A forgotten push is a hint, not a finding.** `next` on the holder's checkout names
+  the push when its claim is strictly ahead of the remote tip. Rejected: an audit check,
+  since being ahead between commit and push is healthy.
+- **A question on a claim travels with it.** On a claim's own checkout, `block` pushes
+  after committing, as `pause` does. Other clones read open questions at the remote tip,
+  and the agent holding the claim records the answer there. Elsewhere `block` is
+  unchanged.
+- **Files:** `internal/kit/next.go`, `internal/kit/claims.go`, `internal/kit/claim.go`,
+  `internal/kit/action.go`, `internal/kit/questions.go`, `templates/AGENTS-section.md`,
+  `docs/TECH.md`.
+
+## Tasks
+
+- [ ] `kit start` sets the claim's upstream, and the work protocol pushes each box commit while the feature is Draft
+- [ ] board items carry `published` read from the remote tip, or `published_unavailable` with its cause, and existing fields are unchanged, proven by a two-clone conformance test
+- [ ] `next` names the push on a holder's checkout that is strictly ahead of its remote tip
+- [ ] `block` on a claim's checkout publishes the question, and another clone's `next` shows the feature blocked
+
+## Log

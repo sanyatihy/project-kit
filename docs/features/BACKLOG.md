@@ -10,28 +10,6 @@ is deleted rather than kept as an option.
 A **Promote when** line reading *fired* is waiting for a round rather than for a signal:
 the observation that justifies it has already been made, and it is written beside it.
 
-## The work is only on the remote once, at the end
-
-`kit claim` pushes `HEAD`, so the branch that claims a feature carries the doc and no work,
-and the kit's only other push is `release` deleting that same ref. Everything after that is
-local until somebody pushes for review. Liveness is read from `git log --all`, which is this
-machine's refs.
-
-So the mutual visibility the multi-agent model rests on is the shared local object store,
-not the remote. On one machine with worktrees that holds. Across two it does not, and it
-fails silently: `stalled` never ages a claim carrying no commits beyond the doc, which is
-exactly what a live agent looks like from anywhere else. Two checkouts of one feature were
-observed reporting different progress for it in the same instant; since 0081 the board
-reads the local head when it contains the advertised tip, and a checkout that cannot reach
-the tip shows no count at all, which is silence rather than liveness.
-
-The fix is that the push becomes the heartbeat — the claim branch gets one when a box is
-ticked — after which `stalled` can age from the remote branch's commit date and be true from
-any machine. It has to degrade for `--offline` and for projects with no remote.
-
-**Value:** a board that means the same thing on every machine.
-**Promote when:** a second machine joins, or a claim's work is lost with the machine holding it.
-
 ## `tag-stale` reads this machine's tags, and `@latest` reads the remote's
 
 `TagDistance` describes against the local refs, so a tag cut and never pushed silences the
@@ -98,3 +76,14 @@ walk per claim in `stalled`. Measured 2026-10-29: 2.4 s at 3 claims, about 6 s f
 
 **Value:** the board stays one round trip at fleet scale.
 **Promote when:** a project holds 50 live claims at once.
+
+## A claim cannot be handed to a different agent
+
+0100 binds a claim to its actor, and a dead worker is recovered by restarting it under
+its own name. Giving the claim to another actor takes the human deleting the branch. A
+safe transfer needs an ownership generation and a separate local branch for the
+recipient, because git cannot check one branch out twice in a clone.
+
+**Value:** a stalled claim moves to a different agent without a human touching git.
+**Promote when:** an orchestrator needs to reassign a claim it cannot restart under the
+same name.

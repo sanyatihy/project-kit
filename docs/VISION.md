@@ -46,7 +46,10 @@ Not a build system, a CI system, or deployment scaffolding — the last is the
 fastest-rotting part and is deliberately not generated. Not a judge of
 whether work is any good: `audit` reports what is checkable and never guesses, because
 being believed is the only thing it has. And not a service — nothing here may require
-a daemon, a server, or an account.
+a daemon, a server, or an account. Not an orchestrator either: scheduling, concurrency,
+supervising sessions, inboxes, sandboxes and model choice belong to the tools that run
+agents, such as Pi Roam, Gas City or a Symphony-style dispatcher. Kit is the state they
+read and the guardrails they work within.
 
 ## What it is measured by
 
