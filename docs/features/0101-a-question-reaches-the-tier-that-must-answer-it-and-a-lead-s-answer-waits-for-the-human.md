@@ -1,7 +1,7 @@
 ---
 id: 0101
 title: A question reaches the tier that must answer it, and a lead's answer waits for the human
-status: Draft
+status: Parked
 created: 2026-12-28
 submitted:
 needs: 0098, 0100
@@ -63,3 +63,4 @@ before work builds on it.
 
 - 2026-12-28 — split from 0099 after external review. The answer moved from a trailer
   check to a proposal the human confirms, because trailers cannot prove who ticked a box.
+- 2026-12-28 — parked: Tiered answers depend on how the first orchestrator routes questions; open review findings are listed in Log
