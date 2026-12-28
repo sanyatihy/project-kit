@@ -39,18 +39,22 @@ func (r *Repo) published(branch, rel string) (*Published, string) {
 	return &Published{Done: total - open, Total: total, Moved: &when}, ""
 }
 
-// publishedTip is the first remote's advertised tip for a branch, the order claimRev uses.
+// publishedTip is the tip advertised by the remote claims and pushes use, so a stale
+// second remote cannot stand in for it. Several remotes and no origin name none, which
+// is reported as unreachable: no remote can be trusted to answer.
 func (r *Repo) publishedTip(branch string) (string, string) {
 	if r.Offline || len(r.remotes()) == 0 {
 		return "", PublishedOffline
 	}
+	remote, err := pickRemote(r)
+	if err != nil {
+		return "", PublishedUnreachable
+	}
 	if _, ok := r.remoteHeads(); !ok {
 		return "", PublishedUnreachable
 	}
-	for _, remote := range r.remotes() {
-		if tip, ok := r.remoteTip(remote, branch); ok {
-			return tip, ""
-		}
+	if tip, ok := r.remoteTip(remote, branch); ok {
+		return tip, ""
 	}
 	return "", PublishedUnpublished
 }

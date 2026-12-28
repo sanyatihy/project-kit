@@ -258,3 +258,26 @@ func TestEveryPushNamesTheClaimBranchWhateverThePushConfig(t *testing.T) {
 		t.Errorf("block left the claim at %q, not %s", remote, local)
 	}
 }
+
+func TestAStaleSecondRemoteDoesNotStandInForTheClaimsOwn(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	// A backup that sorts before origin and stops at the claim receipt.
+	backup := filepath.Join(a.Root, "..", "backup.git")
+	gitIn(t, a.Root, "init", "-q", "--bare", backup)
+	a.run("start", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.git("remote", "add", "backup", backup)
+	w.git("push", "-q", "backup", "HEAD:refs/heads/work/0007")
+	w.write("docs/features/0007-widget.md", doc("0007", "A widget", "Draft", "", "- [x] Build it"))
+	w.commitAll("Build it")
+	w.git("push", "-q", "origin", "HEAD:refs/heads/work/0007")
+
+	plan := w.plan("next", "--json")
+	if strings.Contains(plan.Guidance, "git push") {
+		t.Errorf("the stale backup made next ask for a push: %q", plan.Guidance)
+	}
+	if got := publishedOf(claimItem(t, plan, "0007")); got != "1/1" {
+		t.Errorf("published reads %s from the stale backup, want 1/1 from origin", got)
+	}
+}

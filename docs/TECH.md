@@ -204,7 +204,7 @@ belong to the agent runner, not kit.
   count. Other checkouts' uncommitted ticks are excluded. Review and audit retain the
   published anchor, so an unpushed submission does not enter awaiting review.
 - Claimed items in yours, taken and blocked add `published: {done, total, moved}`, all
-  read from the first remote's advertised tip, so it is the same from every machine and
+  read from the tip advertised by the remote claims push to, so it is the same from every machine and
   never uses local work. Otherwise `published_unavailable` names the cause: `offline`
   (--offline or no remote), `unreachable`, `unfetched` (tip object absent) or
   `unpublished` (the remote carries no such branch). A tip without the doc publishes 0/0.
