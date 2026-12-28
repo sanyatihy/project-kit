@@ -56,5 +56,6 @@ operator for decisions that are not the operator's.
 ## Open questions
 
 - [ ] 2026-12-28 · May a helper start helpers of its own? Leaning: no, one level only; deeper tiers use kit hand, so a claim never grows an unbounded tree.
+- [ ] 2026-12-28 · May a lead tick a question addressed to lead with no operator review? Leaning: yes; only boxes addressed to human need an operator.
 
 ## Log
