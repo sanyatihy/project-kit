@@ -126,6 +126,9 @@ func runFinish(args []string) int {
 	}
 	r, err := kit.Open(kit.ProjectRoot("."))
 	if err != nil {
+		if *jsonOut {
+			return finishFailedJSON(nil, err)
+		}
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
@@ -140,6 +143,9 @@ func runFinish(args []string) int {
 	}
 	result, err := kit.Finish(templates, r, gate, runGate, currentProtocol(), time.Now().UTC())
 	if err != nil {
+		if *jsonOut {
+			return finishFailedJSON(r, err)
+		}
 		fmt.Fprintf(os.Stderr, "kit finish: %v\n", err)
 		return 2
 	}

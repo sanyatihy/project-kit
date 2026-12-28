@@ -143,7 +143,7 @@ func TestStartJSONReportsEveryOutcomeWithTheProseExitCodes(t *testing.T) {
 	}
 
 	lost := startResult(b, 1, "0007", "--json")
-	if lost["outcome"] != "not_yours" || lost["checkout_ready"] != false || lost["worktree"] != "" {
+	if lost["outcome"] != "not_yours" || lost["code"] != "claimed" || lost["checkout_ready"] != false || lost["worktree"] != "" {
 		t.Errorf("a lost claim reads %v", lost)
 	}
 
@@ -163,5 +163,54 @@ func TestStartJSONSeparatesAWonClaimFromAMissingCheckout(t *testing.T) {
 	}
 	if a.read(WorktreesDirName+"/work/0007") != "somebody's file\n" {
 		t.Error("the obstructing file was not preserved")
+	}
+}
+
+func TestStartJSONNamesAStaleCheckoutAndAnUnconfirmedPush(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+	b.write("later.txt", "landed meanwhile\n")
+	b.commitAll("land something")
+	b.git("push", "-q", "origin", "HEAD:refs/heads/main")
+	if got := startResult(a, 2, "0007", "--json"); got["outcome"] != "refused" || got["code"] != "stale_checkout" {
+		t.Errorf("a checkout behind the published trunk reads %v", got)
+	}
+
+	// The push is sent and its answer lost: retrying from this clone reconciles it.
+	b.withGit("if [ \"$3\" = push ]; then exit 1; fi", "start", "0007", "--json").fails(2).has(`"code": "publication_unconfirmed"`)
+	if got := startResult(b, 0, "0007", "--json"); got["outcome"] != "won" {
+		t.Errorf("the retry after an unconfirmed push reads %v", got)
+	}
+}
+
+// failedFinish runs a failing `kit finish --json` and returns its object.
+func failedFinish(r *result) map[string]string {
+	r.t.Helper()
+	r.fails(2)
+	var out map[string]string
+	if err := json.Unmarshal([]byte(r.Stdout), &out); err != nil {
+		r.t.Fatalf("%s emitted invalid JSON: %v\n%s", r.cmd(), err, r.Stdout)
+	}
+	for _, key := range []string{"code", "fix", "candidate", "publication"} {
+		if out[key] == "" {
+			r.t.Errorf("%s lacks %q: %s", r.cmd(), key, r.Stdout)
+		}
+	}
+	return out
+}
+
+func TestAFailedFinishSaysWhatLanded(t *testing.T) {
+	t.Parallel()
+	w := completedGuidedWork(t)
+	head := w.gitOut(nil, "rev-parse", "HEAD")
+	got := failedFinish(w.run("finish", "--json", "--", "false"))
+	if got["code"] != "other" || got["publication"] != "not_attempted" || got["candidate"] != head {
+		t.Errorf("a failed gate reads %v", got)
+	}
+
+	got = failedFinish(w.withGit("if [ \"$3\" = push ]; then exit 1; fi", "finish", "--json", "--", "true"))
+	if got["code"] != "publication_unconfirmed" || got["publication"] != "unconfirmed" ||
+		got["candidate"] != w.gitOut(nil, "rev-parse", "HEAD") {
+		t.Errorf("an unacknowledged push reads %v", got)
 	}
 }

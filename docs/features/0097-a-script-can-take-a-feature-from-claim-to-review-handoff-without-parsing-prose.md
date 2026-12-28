@@ -48,7 +48,7 @@ most.
 ## Tasks
 
 - [x] `kit start <id> --json` prints the outcome object for every outcome, with exit codes unchanged
-- [ ] failures of `start` and `finish` carry a stable code or `other`, and a failed `finish` reports its candidate and publication state
+- [x] failures of `start` and `finish` carry a stable code or `other`, and a failed `finish` reports its candidate and publication state
 - [ ] `compatibility.md` binds the fields and codes, and `kit help dispatch` documents the loop and the boundary
 - [ ] a conformance test drives next, start, commit and finish through JSON alone, including a lost claim, a missing checkout, an unreachable remote and a publish followed by a failed audit
 

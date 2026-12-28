@@ -37,7 +37,7 @@ func startJSON(arg string) int {
 	if err != nil {
 		var taken *kit.NotYours
 		if errors.As(err, &taken) {
-			out.Outcome, out.Code, out.Fix = "not_yours", "other", taken.Why+" — "+taken.Then
+			out.Outcome, out.Code, out.Fix = "not_yours", kit.ErrorCode(err), taken.Why+" — "+taken.Then
 			return out.print(1)
 		}
 		return out.refused(err)
@@ -49,14 +49,14 @@ func startJSON(arg string) int {
 	out.Branch, out.Worktree = claimed.Branch, claimed.Worktree
 	out.CheckoutReady = claimed.WorktreeErr == nil
 	if claimed.WorktreeErr != nil {
-		out.Code = "other"
+		out.Code = kit.CodeOther
 		out.Fix = fmt.Sprintf("the claim is yours, but its worktree could not be made: %v — make it at %s and work there", claimed.WorktreeErr, claimed.Worktree)
 	}
 	return out.print(0)
 }
 
 func (o startOutcome) refused(err error) int {
-	o.Outcome, o.Code, o.Fix = "refused", "other", err.Error()
+	o.Outcome, o.Code, o.Fix = "refused", kit.ErrorCode(err), err.Error()
 	return o.print(2)
 }
 
@@ -65,4 +65,22 @@ func (o startOutcome) print(code int) int {
 		return 2
 	}
 	return code
+}
+
+// finishFailure is `kit finish --json` when it fails: what landed, so a dispatcher knows
+// whether review can already see the candidate.
+type finishFailure struct {
+	Code        string `json:"code"`
+	Fix         string `json:"fix"`
+	Candidate   string `json:"candidate"`
+	Publication string `json:"publication"` // confirmed, unconfirmed or not_attempted
+}
+
+func finishFailedJSON(r *kit.Repo, err error) int {
+	out := finishFailure{Code: kit.ErrorCode(err), Fix: err.Error(), Publication: kit.PublicationNotAttempted}
+	if r != nil {
+		out.Candidate, out.Publication = kit.FinishFailure(r, err)
+	}
+	emit(out)
+	return 2
 }

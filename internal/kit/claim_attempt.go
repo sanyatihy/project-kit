@@ -81,7 +81,7 @@ func (r *Repo) resumeClaim(f *Feature, remote string) (*Claimed, bool, error) {
 		return nil, false, nil
 	}
 	if _, ok := r.remoteHeads(); !ok {
-		return nil, true, fmt.Errorf("remote state is unreadable; attempt preserved — retry kit claim %s when it is reachable", f.ID)
+		return nil, true, coded(CodeRemoteUnreachable, fmt.Errorf("remote state is unreadable; attempt preserved — retry kit claim %s when it is reachable", f.ID))
 	}
 	tip, exists := r.remoteTip(remote, branch)
 	if !exists {
@@ -94,7 +94,7 @@ func (r *Repo) resumeClaim(f *Feature, remote string) (*Claimed, bool, error) {
 	}
 	if tip != attempt && !r.hasObject(tip) {
 		if _, err := r.gitRun("fetch", "--no-tags", remote, "refs/heads/"+branch); err != nil {
-			return nil, true, fmt.Errorf("attempt preserved; fetch the claim and retry: %w", err)
+			return nil, true, coded(CodeRemoteUnreachable, fmt.Errorf("attempt preserved; fetch the claim and retry: %w", err))
 		}
 	}
 	if tip == attempt || r.reaches(attempt, tip) {
@@ -112,7 +112,7 @@ func (r *Repo) resumeClaim(f *Feature, remote string) (*Claimed, bool, error) {
 	if err := r.forgetAttempt(f.ID, branch, attempt); err != nil {
 		return nil, true, err
 	}
-	return nil, true, &NotYours{branch + " belongs to another claimant", "run kit next and choose other work"}
+	return nil, true, coded(CodeClaimed, &NotYours{branch + " belongs to another claimant", "run kit next and choose other work"})
 }
 
 func (r *Repo) hasObject(rev string) bool {
