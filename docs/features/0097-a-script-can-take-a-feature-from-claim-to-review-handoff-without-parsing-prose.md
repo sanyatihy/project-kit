@@ -54,5 +54,6 @@ most.
 - [x] `checkout_ready` is true only for an existing checkout of the claim branch, never a stale worktree registration
 - [x] A claim refuses with `remote_unreachable` before any check could answer "not yours" from local state
 - [x] In JSON mode, usage and flag errors of `start` and `finish` print the failure object
+- [x] A failed finish names the candidate the gate started on, even when the gate moved HEAD
 
 ## Log

@@ -117,7 +117,7 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 	}
 	if covered == "" {
 		if err := runGate(gate); err != nil {
-			return nil, fmt.Errorf("gate failed; no submission or push: %w\nfix the failure, commit, and run kit finish -- <gate argv> again", err)
+			return nil, &publicationError{PublicationNotAttempted, candidate, fmt.Errorf("gate failed; no submission or push: %w\nfix the failure, commit, and run kit finish -- <gate argv> again", err)}
 		}
 	}
 	r, err = Open(r.Root)
@@ -125,10 +125,10 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 		return nil, err
 	}
 	if r.HeadBranch() != branch || strings.TrimSpace(r.git("rev-parse", "HEAD")) != candidate {
-		return nil, fmt.Errorf("gate changed the candidate or branch; review and commit the changes, then rerun kit finish")
+		return nil, &publicationError{PublicationNotAttempted, candidate, fmt.Errorf("gate changed the candidate or branch; review and commit the changes, then rerun kit finish")}
 	}
 	if err := cleanCandidate(r, newDoc); err != nil {
-		return nil, fmt.Errorf("gate changed the working tree: %w", err)
+		return nil, &publicationError{PublicationNotAttempted, candidate, fmt.Errorf("gate changed the working tree: %w", err)}
 	}
 	if err := finishAudit(r, protocol, today, f.Rel, f.Rel); err != nil {
 		return nil, err
@@ -391,17 +391,17 @@ func finishSpike(r *Repo, intent *Intent, gate []string, runGate func([]string) 
 	}
 	candidate := strings.TrimSpace(r.git("rev-parse", "HEAD"))
 	if err := runGate(gate); err != nil {
-		return nil, fmt.Errorf("gate failed; nothing was pushed: %w\nfix the failure, commit, and run kit finish -- <gate argv> again", err)
+		return nil, &publicationError{PublicationNotAttempted, candidate, fmt.Errorf("gate failed; nothing was pushed: %w\nfix the failure, commit, and run kit finish -- <gate argv> again", err)}
 	}
 	r, err := Open(r.Root)
 	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(r.git("rev-parse", "HEAD")) != candidate {
-		return nil, fmt.Errorf("gate changed the candidate; review and commit the changes, then rerun kit finish")
+		return nil, &publicationError{PublicationNotAttempted, candidate, fmt.Errorf("gate changed the candidate; review and commit the changes, then rerun kit finish")}
 	}
 	if err := cleanCandidate(r); err != nil {
-		return nil, fmt.Errorf("gate changed the working tree: %w", err)
+		return nil, &publicationError{PublicationNotAttempted, candidate, fmt.Errorf("gate changed the working tree: %w", err)}
 	}
 	if err := finishAudit(r, protocol, today, ""); err != nil {
 		return nil, err

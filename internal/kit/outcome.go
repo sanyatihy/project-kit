@@ -50,7 +50,8 @@ const (
 	PublicationNotAttempted = "not_attempted"
 )
 
-// publicationError records that a finish failed after its candidate's push was sent.
+// publicationError records the candidate a finish checked or pushed, and how far its
+// publication got, where HEAD at the failure could name another commit.
 type publicationError struct {
 	state, candidate string
 	err              error

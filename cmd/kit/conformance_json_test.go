@@ -354,3 +354,13 @@ func TestJSONModeAnswersAUsageErrorInJSON(t *testing.T) {
 	}
 	p.run("start", "--json", "--help").ok()
 }
+
+func TestAFailedFinishNamesTheCandidateTheGateStartedOn(t *testing.T) {
+	t.Parallel()
+	w := completedGuidedWork(t)
+	head := w.gitOut(nil, "rev-parse", "HEAD")
+	got := failedFinish(w.run("finish", "--json", "--", "git", "commit", "-q", "--allow-empty", "-m", "changed"))
+	if got["candidate"] != head || got["publication"] != "not_attempted" {
+		t.Errorf("a gate that moved HEAD reads %v, want candidate %s", got, head)
+	}
+}
