@@ -1,7 +1,7 @@
 ---
 id: 0102
 title: Review never holds more than the policy admits, however many agents submit at once
-status: Draft
+status: Parked
 created: 2026-12-28
 submitted:
 needs: 0098
@@ -68,3 +68,4 @@ work is the place to admit it.
   them. Before activation, resolve: lowering the cap lets concurrent publishers each take
   a free lower slot; a candidate OID does not identify its branch; a lost race leaves a
   local Submitted commit; and recording an answer edits more than `## Open questions`.
+- 2026-12-28 — parked: Hard review admission belongs to the orchestrator for now; open review findings are listed in Log
