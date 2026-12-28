@@ -1,9 +1,9 @@
 ---
 id: 0097
 title: A script can take a feature from claim to review handoff without parsing prose
-status: Draft
+status: Submitted
 created: 2026-12-27
-submitted:
+submitted: 2026-12-28
 needs:
 ---
 
