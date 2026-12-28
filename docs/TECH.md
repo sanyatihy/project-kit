@@ -70,7 +70,10 @@ belong to the agent runner, not kit.
   otherwise lose questions and expose a half-written doc. It refuses a terminal doc,
   which cannot be claimed and is frozen on trunk. Section writes locate a heading through
   the same fence and comment masking the parser uses, so a heading quoted in an example
-  never receives one. Answer in the plan, tick the box and commit both before resuming. `docs/INBOX.md` is retired; `inbox-retired`
+  never receives one. Answer in the plan, tick the box and commit both before resuming.
+  On a claim's own checkout `block` then pushes the branch; a failed push exits 2 with
+  the question committed. Another checkout's claim is read for questions at its remote
+  tip, falling back to this checkout's copy when the tip cannot be read. `docs/INBOX.md` is retired; `inbox-retired`
   reports one that survives, because `init` cannot delete what it did not write.
 - Pause commits this checkout's whole tree, records `— paused: <why>` in the feature's
   `## Log`, pushes the branch and verifies the advertised tip. It keeps the claim and

@@ -140,3 +140,66 @@ func TestNextNamesThePushOnlyWhileTheHoldersDraftIsAheadOfItsRemoteTip(t *testin
 	submitting(w, "0007").ok()
 	w.run("next").ok().lacks("git push")
 }
+
+func TestAQuestionOnAClaimTravelsToEveryOtherClone(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+	a.run("start", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.write("widget.go", "package widget\n")
+	w.commitAll("Start the widget")
+
+	w.run("block", "0007", "Should widgets expire?").ok()
+	if local, remote := w.gitOut(nil, "rev-parse", "HEAD"),
+		w.gitOut(nil, "ls-remote", "origin", "refs/heads/work/0007"); !strings.HasPrefix(remote, local) {
+		t.Fatalf("block left the remote at %q, not the question's commit %s", remote, local)
+	}
+	w.run("next").ok().lacks("git push")
+
+	// Unfetched, the tip cannot be read: this clone's copy is the answer it has, and
+	// published_unavailable says the claim's own state is unknown.
+	if item := claimItem(t, b.plan("next", "--json"), "0007"); item.PublishedUnavailable != "unfetched" {
+		t.Errorf("an unfetched claim reads %+v", item)
+	}
+	// After a fetch the other clone sees the claim blocked by the holder's question.
+	b.git("fetch", "-q", "origin")
+	plan := b.plan("next", "--json")
+	if item := claimItem(t, plan, "0007"); len(plan.Blocked) != 1 || item.WaitingOn != "Should widgets expire?" {
+		t.Errorf("another clone does not read 0007 blocked by its question: %+v", plan)
+	}
+	// The holder's trunk checkout shares the claim's objects, so it reads the tip too.
+	a.run("next").ok().has("Should widgets expire?")
+
+	// The holder records the answer on the claim, and every clone reads it unblocked.
+	doc := w.read("docs/features/0007-widget.md")
+	at := strings.Index(doc, "## Open questions")
+	w.write("docs/features/0007-widget.md", doc[:at]+strings.Replace(doc[at:], "- [ ] ", "- [x] ", 1))
+	w.commitAll("Answer: widgets never expire")
+	w.git("push", "-q")
+	b.git("fetch", "-q", "origin")
+	if plan := b.plan("next", "--json"); len(plan.Blocked) != 0 || len(plan.Taken) != 1 {
+		t.Errorf("an answered question still blocks on another clone: %+v", plan)
+	}
+}
+
+func TestBlockElsewherePublishesNothing(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	before := a.gitOut(nil, "ls-remote", "origin", "refs/heads/main")
+	a.run("block", "0007", "Should widgets expire?").ok()
+	if after := a.gitOut(nil, "ls-remote", "origin", "refs/heads/main"); after != before {
+		t.Errorf("block on the trunk pushed it: %s -> %s", before, after)
+	}
+}
+
+func TestAQuestionThatCannotBePublishedStaysCommittedAndSaysSo(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.run("start", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.git("remote", "set-url", "origin", filepath.Join(a.Root, "nowhere.git"))
+	w.run("block", "0007", "Should widgets expire?").fails(2).errHas("the question is committed", "push the branch yourself")
+	if subject := w.gitOut(nil, "log", "-1", "--format=%s"); !strings.Contains(subject, "Ask 0007") {
+		t.Errorf("the question's commit is missing; HEAD is %q", subject)
+	}
+}

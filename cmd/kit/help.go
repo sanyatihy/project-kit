@@ -334,6 +334,11 @@ The doc is the whole record, so there is no id to keep in step with anything.
 Record the answer in the plan, commit it with the tick, and integrate that commit
 into any paused checkout before resuming.
 
+On a claim's own checkout it also pushes the branch, so every other clone's board
+reads the feature blocked: another agent's claim is read at its remote tip, where
+the agent holding it records the answer. A failed push exits 2; the question stays
+committed. Elsewhere nothing is pushed.
+
 Use this rather than editing the doc by hand. A plain bullet is not a box and
 blocks nothing; a box with no date blocks for ever, because nothing can age it.
 "kit audit" reports both as question-informal.

@@ -29,9 +29,10 @@ Plan when asked. For work that began without a plan, use the spike route below.
    merges, return to a trunk checkout, pull with --ff-only, and run kit audit and kit next.
 5. Put uncertainty in the feature's `## Open questions`. Use `kit block <id>
    "<question>"` for a decision only the human can make: it writes a dated box there
-   and commits it. An unticked box blocks that feature and nothing else. Never invent a
-   product decision to unblock yourself. Once answered, record the decision in the
-   affected plan and tick the box through `kit start --work "<outcome>"` and `kit finish`.
+   and commits it; on a claim's checkout it also pushes. An unticked box blocks that
+   feature and nothing else. Never invent a product decision to unblock yourself. Once
+   answered, record the decision in the affected plan and tick the box: on the claim by
+   the agent holding it, otherwise through `kit start --work "<outcome>"` and `kit finish`.
    Integrate that answer into a paused checkout before resuming.
 
 ### Taking work

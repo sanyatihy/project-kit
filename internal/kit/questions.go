@@ -82,16 +82,69 @@ func (f *Feature) InformalQuestions() []string {
 //
 // The seam `claim`, `submit`, `finish`, `next` and `action` all refuse through. An id with
 // no doc blocks nothing: there is no section to read, and `block` refuses to write one.
+// Somebody else's claim is read at its remote tip, where its questions and answers travel.
 func (r *Repo) BlockersFor(id string) []string {
 	f := r.FeatureByID(id)
 	if f == nil {
 		return nil
 	}
+	questions := f.OpenQuestions()
+	if published, ok := r.claimQuestions(f); ok {
+		questions = published
+	}
 	var out []string
-	for _, q := range f.OpenQuestions() {
+	for _, q := range questions {
 		out = append(out, q.Text)
 	}
 	return out
+}
+
+// claimQuestions are the open questions on the remote tip of another checkout's claim:
+// the holder asks and answers there (0096). False on the holder's own checkout, whose
+// working doc is fresher, and whenever no tip carrying the doc can be read, which leaves
+// this checkout's copy as the answer.
+func (r *Repo) claimQuestions(f *Feature) ([]OpenQuestion, bool) {
+	if r.Mine(f.ID) {
+		return nil, false
+	}
+	claims := r.Claims(f.ID)
+	if len(claims) == 0 {
+		return nil, false
+	}
+	tip, why := r.publishedTip(claims[0])
+	if why != "" {
+		return nil, false
+	}
+	out, err := r.gitRun("show", tip+":"+f.Rel)
+	if err != nil {
+		return nil, false
+	}
+	_, body := ParseFrontmatter(Normalise(out))
+	return (&Feature{sections: ParseSections(body)}).OpenQuestions(), true
+}
+
+// publishQuestion pushes a question asked on the claim's own checkout, as pause does, so
+// every other clone's board reads the feature blocked. Elsewhere it publishes nothing.
+func publishQuestion(r *Repo, target *Feature) error {
+	if !r.Mine(target.ID) {
+		return nil
+	}
+	branch := r.HeadBranch()
+	remote, err := pickRemote(r)
+	if err != nil {
+		return fmt.Errorf("the question is committed on %s, and which remote to publish to is "+
+			"ambiguous:\n%v\npush the branch yourself — until then only this clone sees %s blocked",
+			branch, err, target.ID)
+	}
+	if remote == "" {
+		return nil
+	}
+	if _, err := r.gitRun("push", "--porcelain", remote, "HEAD:refs/heads/"+branch); err != nil {
+		return fmt.Errorf("the question is committed on %s and the push failed:\n%v\n"+
+			"push the branch yourself — until then only this clone sees %s blocked",
+			branch, err, target.ID)
+	}
+	return nil
 }
 
 // AskQuestion records one question under the feature's `## Open questions` and commits
@@ -156,6 +209,11 @@ func AskQuestion(r *Repo, target *Feature, question string, today time.Time) (st
 	})
 	if err != nil {
 		return "", err
+	}
+	if r.HasHistory() {
+		if err := publishQuestion(r, target); err != nil {
+			return line, err
+		}
 	}
 	return line, nil
 }
