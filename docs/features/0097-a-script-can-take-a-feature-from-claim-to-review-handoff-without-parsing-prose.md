@@ -11,50 +11,49 @@ needs:
 
 The operator is adding an orchestrator whose shape is not yet settled. It may be a
 script loop, a lead agent or several tiers, but every shape claims features and places
-agents in worktrees. `next` and
-`finish` already speak JSON. `start` does not. The worktree a won claim prints, the
-overlap warning and the reason for a refusal reach a script only as prose. A script that
-scrapes prose breaks the next time the wording improves, and wording is what kit revises
-most.
+agents in worktrees. `next` and a successful `finish` speak JSON; `start` and every
+failure speak prose. A script that scrapes prose breaks the next time the wording
+improves, and wording is what kit revises most.
 
 ## Non-goals
 
-- The orchestrator itself. Kit stays one binary with no daemon (VISION), and the loop
-  lives outside it.
-- `--json` on every command. `block`, `pause` and `release` are run by the worker agent,
-  which reads their text. `start` and `finish` are the two a dispatcher runs.
-- Choosing which agent, model or machine takes a feature. That is the orchestrator's
-  policy, and kit has no field for it.
+- The orchestrator. Kit stays one binary with no daemon (VISION).
+- Choosing an agent, model or machine for a feature. That is the orchestrator's policy.
+- `--json` on commands only the worker runs, such as `block` and `pause`, until a feature
+  needs it.
 
 ## Design
 
-- **`kit start <id> --json`.** It prints one object: `outcome` (`won`, `not_yours`,
-  `refused`), `id`, `branch`, an absolute `worktree`, `overlaps` in the shape `next` uses,
-  and `reason` and `fix` when the claim was not won. The worktree is absolute because a
-  dispatcher hands it to another process. Exit codes stay 0, 1 and 2. Rejected: a
-  `--porcelain` format, a second format to keep stable beside the JSON.
-- **`--plan` and `--work` take `--json` too,** with the same fields and no id. A
-  dispatcher that starts a planning round or a spike learns its checkout the same way.
-- **The JSON is the stable interface; the prose is not.** `kit help compatibility` lists
-  the `start`, `next` and `finish` JSON fields as stable. Adding a field is compatible.
-  Renaming or removing one is a breaking change under that contract.
-- **`kit help dispatch` documents the loop.** It names the commands a dispatcher runs,
-  the fields it reads and the exit codes that stop it. It says what stays human: merges
-  and answers to `block`. It forbids merging, releasing a claim the dispatcher did not
-  make, and pulling into a worktree an agent holds. It is embedded, because VISION keeps
-  everything a caller needs in `kit help`.
-- **A conformance test is the proof.** A Go test acts as a dispatcher: `next --json`,
-  then `start --json`, then commits in the returned worktree, then `finish --json`. It
-  matches no prose, so rewording any message cannot break it.
-- **Files:** `internal/kit/start.go`, `internal/kit/claim.go`, `cmd/kit/main.go`,
-  `cmd/kit/help.go`, `templates/compatibility.md`, `README.md`.
+- **`kit start --json`.** It prints `outcome` (`won`, `recovered`, `not_yours`,
+  `refused`), `id`, `branch`, `worktree`, `checkout_ready`, `overlaps`, and on failure
+  `code`, `retryable` and `fix`. Exit codes stay 0, 1 and 2. `--plan` and `--work` take it
+  too.
+- **Acquisition and readiness are separate facts.** A won claim whose worktree failed
+  still exits 0, because the claim is held. `checkout_ready: false` tells a dispatcher
+  not to launch an agent into a missing checkout.
+- **Stable codes, not sentences.** Every refusal and failure gets a code from one
+  registry, such as `claimed`, `stale_checkout`, `remote_unreachable` or
+  `publication_unconfirmed`. `kit help dispatch` prints the registry, the way
+  `kit help checks` prints audit's. `finish --json` uses the same shape on failure.
+- **The worktree is local to the machine that ran `start`.** The dispatcher runs `start`
+  on the destination host. The path is absolute there and meaningless anywhere else, and
+  `kit help dispatch` says so.
+- **The compatibility contract grows.** `templates/compatibility.md` already binds JSON
+  meanings. It gains the `start` object and the code registry. A new field or code is
+  compatible; renaming or repurposing one is breaking.
+- **`kit help dispatch` documents the loop and what is not kit's.** Merges and answers to
+  human-addressed questions are the human's, and forge rulesets and CODEOWNERS enforce
+  them. Stopping sessions belongs to the orchestrator; stopping every write belongs to a
+  ruleset that locks the trunk.
+- **Files:** `internal/kit/start.go`, `internal/kit/claim.go`, `internal/kit/finish.go`,
+  `cmd/kit/main.go`, `cmd/kit/help.go`, `templates/compatibility.md`, `README.md`.
 
 ## Tasks
 
-- [ ] `kit start <id> --json` prints the outcome object for won, not-yours and refused claims, with the exit codes unchanged
-- [ ] `kit start --plan` and `--work` accept `--json` with the same fields
-- [ ] `kit help compatibility` names the stable JSON fields of `start`, `next` and `finish`
-- [ ] `kit help dispatch` documents the dispatcher loop and its prohibitions
-- [ ] a conformance test drives next, start, commit and finish through JSON alone
+- [ ] `kit start --json` prints the outcome object for every outcome, with exit codes unchanged
+- [ ] refusals and failures of `start` and `finish` carry a code from one registry, with `retryable` and `fix`
+- [ ] `compatibility.md` binds the `start` object and the code registry
+- [ ] `kit help dispatch` documents the loop, the code registry and what belongs to the orchestrator and the forge
+- [ ] a conformance test drives next, start, commit and finish through JSON alone, including a lost claim, a stale checkout and an unreachable remote
 
 ## Log

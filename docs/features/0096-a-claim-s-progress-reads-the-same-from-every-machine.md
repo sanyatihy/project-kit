@@ -9,50 +9,40 @@ needs:
 
 ## Problem
 
-A claim is pushed once, carrying only its doc. After that, the work stays local until
-review. `stalled`, `Moved` and the board's task count are true only on the machine holding
-the claim. Seen from anywhere else, a dead agent and a busy one look the same. The
-backlog's trigger, "a second machine joins", has fired: the operator is adding an
-orchestrator that dispatches agents to a second Mac and a GB10. It decides from
-`kit next --json` read on a machine other than the worker's.
+A claim is pushed once, carrying only its doc, and its work stays local until review. So
+`stalled`, `moved` and the board's task count are true only on the machine holding the
+claim. From anywhere else, a dead agent and a busy one look the same. The backlog trigger
+"a second machine joins" has fired: orchestrators will dispatch agents to a second Mac and
+a GB10, and read `kit next --json` from a machine other than the worker's.
 
 ## Non-goals
 
-- Fetching from `next` or `audit`. Both stay read-only. A fetch writes refs and objects,
-  and the operator or the orchestrator runs it.
-- Leases, expiry or automatic release of a quiet claim. Kit reports liveness. Whether to
-  reclaim is the orchestrator's decision or the human's.
-- Process liveness. An orchestrator watches its own sessions; kit's liveness is the
-  claim's, as git records it.
-- A heartbeat finer than one push per Tasks box. A box is the unit of progress the doc
-  already counts.
+- Process liveness. An orchestrator watches its own sessions; kit reports the claim's
+  liveness as git records it.
+- Fetching from `next` or `audit`. Claim inspection adds no fetch. The operator or the
+  orchestrator fetches, and the existing reservation refresh is unchanged.
+- Reclaiming a quiet claim automatically. Age is evidence for whoever decides, never proof
+  of abandonment.
 
 ## Design
 
-- **The push is the heartbeat.** The protocol makes the box commit a push: "tick it in the
-  commit implementing it, then `git push`". `kit start` sets the claim branch's upstream,
-  so a bare `git push` is right in every claim worktree.
-  Rejected:
-  - a `post-commit` hook. Hooks are per clone and unversioned, and they run inside an
-    agent's sandbox, which may have no network.
-  - a new `kit tick` command. It adds a verb to do what git already does.
-- **Kit enforces the push by noticing a missing one.** On the claim's own checkout,
-  `kit next` names the push as the next action when the local branch carries box commits
-  that the remote branch lacks. `audit` reports `claim-unpushed` (Medium) on that
-  checkout. Only the holder can see unpushed work, and the holder is the one who can fix
-  it.
-- **Age is read from the remote tip.** `stalled` and `Moved` read the date of the commit
-  the remote branch points at (`claimRev` already prefers the remote tip). This reverses
-  0081's choice of the local head: a local head carrying more than the remote is now
-  `claim-unpushed`, not progress.
-- **Unknown is reported, not hidden.** A remote tip this clone cannot read (never fetched)
-  makes the item read `liveness: "unknown"`, with the fix `git fetch`. Before, it was
-  silent, which looks exactly like a live agent.
-- **One field for a script.** Items in `yours` and `taken` gain
-  `liveness: live | stalled | paused | unknown`. `stalled` uses the existing
-  `StalledDays`. A script uses this field and does not recompute it from `moved`.
-- **Degrades without a remote.** With `--offline`, or with no remote, liveness comes from
-  the local branch as it does today. The item reads `unknown` from any other checkout.
+- **The push is the heartbeat.** The protocol pushes each box commit, and `kit start` sets
+  the claim branch's upstream so a bare `git push` is right. Rejected: a `post-commit`
+  hook (per clone, unversioned, may run in a sandbox with no network); a `kit tick` verb
+  for what git already does.
+- **Two readings, both kept.** The holder's own checkout still counts its local head, as
+  0081 decided; every other checkout reads the advertised remote tip. Where they differ
+  on the holder's checkout, `next` names the push as its action and `audit` reports
+  `claim-unpushed` (Medium).
+- **Shared liveness comes from the remote tip.** That includes a claim with no work beyond
+  its doc, the agent that died right after claiming, which `stalled` skips today. Age is
+  the tip commit's date, which is commit time and not push time, so it is advisory.
+- **Unknown names its cause.** Items in `yours`, `taken` and `blocked` gain
+  `liveness: live | stalled | paused | unknown`. An `unknown` item also carries
+  `liveness_reason: unfetched | unreachable | diverged | offline`, each with its fix. Today
+  these are silent, which reads exactly like a live agent.
+- **Overlap and pause recognition keep the holder's reading** on the holder's checkout.
+  They feed decisions only the holder makes.
 - **Files:** `internal/kit/audit.go`, `internal/kit/next.go`, `internal/kit/claims.go`,
   `internal/kit/claim.go`, `internal/kit/action.go`, `templates/AGENTS-section.md`,
   `docs/TECH.md`.
@@ -61,10 +51,9 @@ orchestrator that dispatches agents to a second Mac and a GB10. It decides from
 
 - [ ] `kit start` sets the claim branch's upstream, and a bare `git push` from the claim worktree updates the claim
 - [ ] the work protocol pushes each box commit, and `kit init` refreshes it in adopting projects
-- [ ] `kit next` on a claim checkout with unpushed box commits names the push as its action
-- [ ] `audit` reports `claim-unpushed`, registered, with conformance cases for both firing and staying quiet
-- [ ] `stalled` and `moved` age a claim from its remote tip, proven by a two-clone conformance test
-- [ ] `yours` and `taken` items carry `liveness`, and a never-fetched remote tip reads `unknown` with a fetch fix
-- [ ] the backlog entry is gone and `docs/TECH.md` records the remote-tip rule
+- [ ] on the holder's checkout, unpushed box commits make `next` name the push and `audit` report `claim-unpushed`, registered with firing and quiet cases
+- [ ] other checkouts age a claim from its remote tip, including a claim with no work, proven by a two-clone conformance test
+- [ ] `yours`, `taken` and `blocked` items carry `liveness` and, when unknown, `liveness_reason` with its fix
+- [ ] the backlog entry is gone and `docs/TECH.md` records both readings
 
 ## Log
