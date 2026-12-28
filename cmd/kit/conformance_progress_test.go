@@ -21,11 +21,12 @@ func TestAClaimTracksItsOwnRemoteBranchSoABarePushPublishesABox(t *testing.T) {
 		t.Fatalf("a won claim tracks %q, want origin/work/0007", got)
 	}
 
-	// A retry resumes the claim, and resuming restores the upstream too.
-	a.git("branch", "--unset-upstream", "work/0007")
+	// A retry resumes the claim, and resuming restores the upstream too, replacing every
+	// value a plain set would refuse to touch.
+	a.git("config", "--add", "branch.work/0007.merge", "refs/heads/main")
 	a.run("start", "0007").ok()
-	if got := w.gitOut(nil, "rev-parse", "--abbrev-ref", "@{upstream}"); got != "origin/work/0007" {
-		t.Fatalf("a resumed claim tracks %q, want origin/work/0007", got)
+	if got := w.gitOut(nil, "config", "--get-all", "branch.work/0007.merge"); got != "refs/heads/work/0007" {
+		t.Fatalf("a resumed claim tracks %q, want refs/heads/work/0007 alone", got)
 	}
 
 	w.write("docs/features/0007-widget.md", doc("0007", "A widget", "Draft", "", "- [x] Build it"))

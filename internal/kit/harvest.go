@@ -302,6 +302,8 @@ func (r *Repo) trackOwnBranch(branch, remote string) {
 		_, _ = r.gitRun("branch", "--unset-upstream", branch)
 		return
 	}
-	_, _ = r.gitRun("config", "branch."+branch+".remote", remote)
-	_, _ = r.gitRun("config", "branch."+branch+".merge", "refs/heads/"+branch)
+	// --replace-all: a second existing value makes a plain set fail and leaves the old
+	// upstream in place.
+	_, _ = r.gitRun("config", "--replace-all", "branch."+branch+".remote", remote)
+	_, _ = r.gitRun("config", "--replace-all", "branch."+branch+".merge", "refs/heads/"+branch)
 }

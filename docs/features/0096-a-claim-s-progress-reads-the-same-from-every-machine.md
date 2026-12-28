@@ -61,6 +61,7 @@ any of them.
 - [x] the tip's doc is found by id, so a renamed doc still reads its progress and questions, and a missing one is unavailable rather than 0/0
 - [x] the board blocks a claim on the union of this checkout's questions and its tip's, so it agrees with what `start` refuses over
 - [x] retrying `block` with a question already asked keeps the one box, commits it if needed, and publishes it
+- [x] setting a claim's upstream replaces every existing value, so a duplicated `branch.<name>.merge` cannot survive it
 
 ## Log
 
