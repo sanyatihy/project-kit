@@ -21,8 +21,8 @@ any of them.
   watches its own sessions.
 - Fetching from `next` or `audit`. Claim inspection adds no fetch; the existing
   reservation refresh is unchanged.
-- Pushing review revisions early. After submission, `finish` alone publishes, so a
-  revision is never visible before it is validated.
+- Pushing review revisions early. After submission neither the heartbeat push nor
+  `block` publishes; `finish` does, and `pause` stays the explicit unfinished handoff.
 
 ## Design
 
@@ -62,7 +62,9 @@ any of them.
 - [x] the board blocks a claim on the union of this checkout's questions and its tip's, so it agrees with what `start` refuses over
 - [x] retrying `block` with a question already asked keeps the one box, commits it if needed, and publishes it
 - [x] setting a claim's upstream replaces every existing value, so a duplicated `branch.<name>.merge` cannot survive it
+- [x] a submission is read from exact commit subjects, whatever the user's grep config, and the docs say `pause` remains the explicit handoff after submission
 
 ## Log
 
 - 2026-12-28 — `published_unavailable` gains a fourth cause, `unpublished`: a claim the answering remote does not carry (a branch deleted after a checkpoint merge, or never pushed) has no tip to read, and none of the three planned causes describes it.
+- 2026-12-28 — Non-goal narrowed: after submission the heartbeat push and `block` never publish, but `pause` still pushes as rule 13's explicit unfinished handoff, so "`finish` alone publishes" was too strong.

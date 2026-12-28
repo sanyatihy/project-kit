@@ -62,7 +62,8 @@ Plan when asked. For work that began without a plan, use the spike route below.
     the subject names the outcome. Explain only what the diff and feature doc cannot.
     Until the feature's first submission, push each box commit with `git push <remote>
     HEAD:refs/heads/<claim branch>`, as `kit next` prints it: the push is how every other
-    machine reads its progress. After it, even reopened, only `kit finish` publishes.
+    machine reads its progress. After it, even reopened, neither these pushes nor `kit block`
+    publish; `kit finish` does, and `kit pause` stays the explicit handoff.
 11. State assumptions and an observable definition of done before coding; verify it.
     Change only what the task requires. Match the project's style and avoid speculative
     abstractions or adjacent cleanup.

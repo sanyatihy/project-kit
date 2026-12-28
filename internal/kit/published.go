@@ -87,8 +87,7 @@ func (r *Repo) publishedTip(branch string) (string, string) {
 
 // unpushedHint names the push a holder owes: its Draft claim is strictly ahead of the
 // remote tip. Not an audit finding, since being ahead between commit and push is healthy,
-// and quiet once the claim was ever submitted, when only finish publishes, reopened or
-// not. Anything unreadable is quiet.
+// and quiet once the claim was ever submitted, reopened or not: the heartbeat ends there. Anything unreadable is quiet.
 func (r *Repo) unpushedHint(plan Plan) string {
 	for _, group := range [][]Item{plan.Yours, plan.Blocked} {
 		for _, item := range group {
@@ -118,7 +117,18 @@ func (r *Repo) unpushedHint(plan Plan) string {
 
 // everSubmitted reports whether this checkout's history carries a Submit commit for the
 // feature. A reopen restores Draft without removing it, so status alone cannot say
-// whether a revision is still before its first review.
+// whether a revision is still before its first review. Subjects are compared here, not
+// with --grep, whose meaning user config such as grep.patternType changes. History that
+// cannot be read answers true, which suppresses publication.
 func (r *Repo) everSubmitted(id string) bool {
-	return strings.TrimSpace(r.git("log", "-1", "--format=%H", "--grep=^Submit "+id+"$", "HEAD")) != ""
+	out, err := r.gitRun("log", "--format=%s", "HEAD")
+	if err != nil {
+		return true
+	}
+	for _, subject := range strings.Split(out, "\n") {
+		if strings.TrimSpace(subject) == "Submit "+id {
+			return true
+		}
+	}
+	return false
 }

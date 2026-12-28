@@ -336,3 +336,26 @@ func TestALocalQuestionStillBlocksAClaimReadAtItsTip(t *testing.T) {
 	}
 	b.run("start", "0007").fails(1).has("blocked")
 }
+
+func TestAReopenedClaimStaysUnpublishedWhateverTheUsersGitConfig(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.run("start", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.git("config", "grep.patternType", "fixed")
+	w.git("config", "log.showSignature", "true")
+	w.write("docs/features/0007-widget.md", doc("0007", "A widget", "Draft", "", "- [x] Build it"))
+	submitting(w, "0007").ok()
+	w.git("push", "-q", "origin", "HEAD:refs/heads/work/0007")
+	w.run("reopen", "0007", "review asked for more").ok()
+	w.write("widget.go", "package widget\n")
+	w.commitAll("Revise the widget")
+	if plan := w.plan("next", "--json"); strings.Contains(plan.Guidance, "git push") {
+		t.Errorf("a reopened claim was told to push: %q", plan.Guidance)
+	}
+	before := w.gitOut(nil, "ls-remote", "origin", "refs/heads/work/0007")
+	w.run("block", "0007", "Should widgets expire?").ok()
+	if after := w.gitOut(nil, "ls-remote", "origin", "refs/heads/work/0007"); after != before {
+		t.Errorf("block published a reopened revision: %s -> %s", before, after)
+	}
+}

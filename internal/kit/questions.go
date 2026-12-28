@@ -139,7 +139,7 @@ func (r *Repo) claimQuestions(f *Feature) ([]OpenQuestion, bool) {
 
 // publishQuestion pushes a question asked on the claim's own checkout, as pause does, so
 // every other clone's board reads the feature blocked. Elsewhere, and on a claim that was
-// ever submitted, it publishes nothing: after submission only finish publishes.
+// ever submitted, it publishes nothing: the heartbeat ends at the first submission.
 func publishQuestion(r *Repo, target *Feature) error {
 	if !r.Mine(target.ID) || r.everSubmitted(target.ID) {
 		return nil

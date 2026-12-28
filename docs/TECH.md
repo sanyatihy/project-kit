@@ -166,8 +166,10 @@ belong to the agent runner, not kit.
 - A won or resumed claim tracks its own remote branch, written as config because the
   remote-tracking ref may be absent. Pushes still name the refspec, `HEAD:refs/heads/<branch>`:
   a bare push follows `remote.*.push` and can reach the trunk. The protocol pushes
-  each box commit until the first submission; after it, reopened or not, only `finish`
-  publishes. A Submit commit in HEAD's history marks that.
+  each box commit until the first submission; after it, reopened or not, neither that
+  push nor `block` publishes, while `finish` and `pause`, the explicit handoff, still do.
+  A `Submit <id>` subject in HEAD's history, compared exactly rather than by `--grep`,
+  marks it; unreadable history counts as submitted.
 - Only a confirmed competing winner permits cleanup of an unchanged, unoccupied losing
   attempt. A worktree failure cannot undo a won claim. Receipt commits and their empty
   rebased equivalents are bookkeeping, not product work.
