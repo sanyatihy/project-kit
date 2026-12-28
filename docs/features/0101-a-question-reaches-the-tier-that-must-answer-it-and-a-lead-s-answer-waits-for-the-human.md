@@ -4,7 +4,7 @@ title: A question reaches the tier that must answer it, and a lead's answer wait
 status: Draft
 created: 2026-12-28
 submitted:
-needs: 0098
+needs: 0098, 0100
 ---
 
 ## Problem
@@ -23,9 +23,6 @@ before work builds on it.
 
 ## Design
 
-- **A question is published.** `block` pushes the claim branch after committing, as
-  `pause` already does. A question on a plan not yet claimed is committed on the plan
-  branch and published with it.
 - **A question names its tier.** `kit block <id> "<q>" --to lead|human` defaults to
   `human`, and the box records its addressee. `next` reads questions from claim tips as
   well as the local doc, and routes each to its tier: `action.actor: lead`.
@@ -45,7 +42,6 @@ before work builds on it.
 
 ## Tasks
 
-- [ ] `block` publishes the question, and another clone's `next` shows the feature blocked
 - [ ] `block --to lead|human` records the addressee, and `next` routes each question to its tier
 - [ ] a lead's `kit answer` proposes without unblocking, and `next` routes the proposal to the human
 - [ ] `kit answer --confirm` refuses for an actor with `KIT_ROLE` set, and `finish --json` lists lead-answered questions
@@ -56,6 +52,14 @@ before work builds on it.
 - [x] 2026-12-28 · May a lead tick a question addressed to lead with no operator review? Decided: not yet; the lead proposes and the human confirms.
 
 ## Log
+
+- 2026-12-28 — publishing questions moved to 0096. Parked after the second external
+  review, until the operator's first orchestrator experiment shows how tiers answer
+  questions. Before activation, resolve: an answer only counts once a reviewed tick is on
+  the protected trunk and integrated into the claim, so `answer --confirm` and its
+  role check go; and a lead needs a route to propose on a claim it does not own, with
+  stable question ids and handling for conflicting or retargeted answers; and `block` and `pause` open no pull request, so the forge-UI route
+  needs the agent to open one.
 
 - 2026-12-28 — split from 0099 after external review. The answer moved from a trailer
   check to a proposal the human confirms, because trailers cannot prove who ticked a box.

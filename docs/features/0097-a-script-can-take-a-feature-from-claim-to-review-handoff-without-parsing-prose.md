@@ -34,26 +34,32 @@ improves, and wording is what kit revises most.
 - **Stable codes, not sentences.** Every refusal and failure gets a code from one
   registry, such as `claimed`, `stale_checkout`, `remote_unreachable` or
   `publication_unconfirmed`. `kit help dispatch` prints the registry, the way
-  `kit help checks` prints audit's. `finish --json` uses the same shape on failure.
+  `kit help checks` prints audit's. `finish --json` uses the same shape on failure, with the candidate and
+  `publication: confirmed | unconfirmed | not_attempted`, because a final audit can fail
+  after the push has landed.
 - **The worktree is local to the machine that ran `start`.** The dispatcher runs `start`
   on the destination host. The path is absolute there and meaningless anywhere else, and
   `kit help dispatch` says so.
 - **The compatibility contract grows.** `templates/compatibility.md` already binds JSON
   meanings. It gains the `start` object and the code registry. A new field or code is
   compatible; renaming or repurposing one is breaking.
-- **`kit help dispatch` documents the loop and what is not kit's.** Merges and answers to
-  human-addressed questions are the human's, and forge rulesets and CODEOWNERS enforce
-  them. Stopping sessions belongs to the orchestrator; stopping every write belongs to a
-  ruleset that locks the trunk.
+- **`kit help dispatch` documents the loop and what is not kit's.** Merges and answers are
+  the human's, enforced by forge rulesets and CODEOWNERS. A locked trunk stops
+  integration, but claim and slot refs stay writable, so stopping agents belongs to the
+  orchestrator. The dispatcher deduplicates its own launches; kit refuses a second claim
+  but cannot tell two launches of one actor apart.
 - **Files:** `internal/kit/start.go`, `internal/kit/claim.go`, `internal/kit/finish.go`,
   `cmd/kit/main.go`, `cmd/kit/help.go`, `templates/compatibility.md`, `README.md`.
 
 ## Tasks
 
 - [ ] `kit start --json` prints the outcome object for every outcome, with exit codes unchanged
-- [ ] refusals and failures of `start` and `finish` carry a code from one registry, with `retryable` and `fix`
+- [ ] refusals and failures of `start` and `finish` carry a code from one registry, with `retryable` and `fix`, and a failed `finish` reports its candidate and publication state
 - [ ] `compatibility.md` binds the `start` object and the code registry
 - [ ] `kit help dispatch` documents the loop, the code registry and what belongs to the orchestrator and the forge
 - [ ] a conformance test drives next, start, commit and finish through JSON alone, including a lost claim, a stale checkout and an unreachable remote
 
 ## Log
+
+- 2026-12-28 — after external review: a failed finish reports publication certainty,
+  and the guidance no longer claims a locked trunk stops every write.

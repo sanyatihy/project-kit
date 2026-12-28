@@ -60,6 +60,13 @@ a submission without anything noticing.
 
 ## Log
 
+- 2026-12-28 — parked after the second external review, until the operator's first
+  orchestrator experiment shows how teams actually share a feature. Before activation,
+  resolve: closure of every helper against an observed tip, since a helper can push after
+  `finish` inspects it; integration modes, since `git cherry` misses multi-commit
+  squashes; orphaned helpers blocking `finish` until adopted or abandoned; and whether
+  only a lead may create helpers.
+
 - 2026-12-28 — per the operator, helpers cannot start helpers; this may relax later.
 - 2026-12-28 — after external review: handoff moved to 0100 and routed questions to 0101.
   Helpers became named branches created by exclusive push, with one branch classifier, a

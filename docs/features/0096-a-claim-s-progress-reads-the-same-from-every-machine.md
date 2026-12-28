@@ -30,10 +30,13 @@ a GB10, and read `kit next --json` from a machine other than the worker's.
   the claim branch's upstream so a bare `git push` is right. Rejected: a `post-commit`
   hook (per clone, unversioned, may run in a sandbox with no network); a `kit tick` verb
   for what git already does.
-- **Two readings, both kept.** The holder's own checkout still counts its local head, as
-  0081 decided; every other checkout reads the advertised remote tip. Where they differ
-  on the holder's checkout, `next` names the push as its action and `audit` reports
-  `claim-unpushed` (Medium).
+- **Existing fields keep their meaning.** `done`, `total` and `moved` read as 0081
+  decided, including a trunk checkout that shares the worker's local refs. New fields
+  `published_done` and `published_moved` read the remote tip.
+- **A missing push is named only when provable.** On a checkout whose local claim is
+  strictly ahead of the remote tip, `next` names the push and `audit` reports
+  `claim-unpushed` (Medium). If they diverge, that is `liveness_reason: diverged`, not
+  a push instruction.
 - **Shared liveness comes from the remote tip.** That includes a claim with no work beyond
   its doc, the agent that died right after claiming, which `stalled` skips today. Age is
   the tip commit's date, which is commit time and not push time, so it is advisory.
@@ -41,19 +44,26 @@ a GB10, and read `kit next --json` from a machine other than the worker's.
   `liveness: live | stalled | paused | unknown`. An `unknown` item also carries
   `liveness_reason: unfetched | unreachable | diverged | offline`, each with its fix. Today
   these are silent, which reads exactly like a live agent.
-- **Overlap and pause recognition keep the holder's reading** on the holder's checkout.
-  They feed decisions only the holder makes.
+- **A question is published.** `block` pushes the claim branch after committing its
+  question, as `pause` already does. Today the question stays local, so another
+  machine's board hands the blocked feature on as if nothing were asked.
 - **Files:** `internal/kit/audit.go`, `internal/kit/next.go`, `internal/kit/claims.go`,
-  `internal/kit/claim.go`, `internal/kit/action.go`, `templates/AGENTS-section.md`,
+  `internal/kit/claim.go`, `internal/kit/action.go`, `internal/kit/questions.go`,
+  `templates/AGENTS-section.md`,
   `docs/TECH.md`.
 
 ## Tasks
 
 - [ ] `kit start` sets the claim branch's upstream, and a bare `git push` from the claim worktree updates the claim
 - [ ] the work protocol pushes each box commit, and `kit init` refreshes it in adopting projects
-- [ ] on the holder's checkout, unpushed box commits make `next` name the push and `audit` report `claim-unpushed`, registered with firing and quiet cases
+- [ ] a local claim strictly ahead of its remote tip makes `next` name the push and `audit` report `claim-unpushed`, registered with firing and quiet cases
 - [ ] other checkouts age a claim from its remote tip, including a claim with no work, proven by a two-clone conformance test
-- [ ] `yours`, `taken` and `blocked` items carry `liveness` and, when unknown, `liveness_reason` with its fix
+- [ ] `yours`, `taken` and `blocked` items carry `published_done`, `published_moved`, `liveness` and, when unknown, `liveness_reason` with its fix, and existing fields are unchanged
+- [ ] `block` publishes its question, and another clone's `next` shows the feature blocked
 - [ ] the backlog entry is gone and `docs/TECH.md` records both readings
 
 ## Log
+
+- 2026-12-28 — after external review: existing progress fields keep 0081's reading and
+  published progress gets its own fields, so no JSON meaning changes. Publishing a
+  question moved here from 0101, because it is the same cross-machine gap.
