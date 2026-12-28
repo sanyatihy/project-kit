@@ -315,3 +315,22 @@ func TestStartJSONDoesNotCallAMissingCheckoutReady(t *testing.T) {
 		t.Errorf("after a prune the retry reads %v", got)
 	}
 }
+
+func TestAnUnreachableRemoteNeverReadsAsNotYours(t *testing.T) {
+	t.Parallel()
+	// A satisfied need reads as unmet when the published trunk cannot be read, so the
+	// remote has to be refused before any check that would answer "not yours".
+	a, _ := twoAgents(t)
+	a.write("docs/features/0006-base.md", doc("0006", "Base", "Submitted", "submitted: 2026-01-02", "- [x] Done"))
+	a.write("docs/features/0007-widget.md", doc("0007", "A widget", "Draft", "needs: 0006", "- [ ] Build it"))
+	a.commitAll("a prerequisite")
+	a.git("push", "-q", "origin", "HEAD:refs/heads/main")
+	startResult(a, 0, "0007", "--json")
+
+	unreachable := `if [ "$3" = ls-remote ]; then exit 1; fi`
+	r := a.withGit(unreachable, "start", "0007", "--json").fails(2)
+	if !strings.Contains(r.Stdout, `"code": "remote_unreachable"`) {
+		t.Errorf("a held claim retried without its remote reads %s", r.Stdout)
+	}
+	a.withGit(unreachable, "claim", "0007").fails(2)
+}

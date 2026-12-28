@@ -75,6 +75,10 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 			"make them match — rename the file, or fix the id: — then claim again"}
 	}
 
+	if err := r.remoteAnswers(); err != nil {
+		return nil, err
+	}
+
 	if err := r.PlanError(target); err != nil {
 		return nil, &NotYours{err.Error(), "repair the plan, or claim something kit next offers"}
 	}

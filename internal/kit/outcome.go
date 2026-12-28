@@ -95,3 +95,16 @@ func (r *Repo) CheckoutReady(branch, path string) bool {
 	out, err := gitCommand(ctx, path, "symbolic-ref", "--quiet", "--short", "HEAD").Output()
 	return err == nil && strings.TrimSpace(string(out)) == branch
 }
+
+// remoteAnswers refuses a claim while a configured remote does not answer. Integration and
+// ownership are then unknown, so an unmet need or a foreign claim read from local state
+// must not reach the caller as "not yours": that tells it to abandon work it may hold.
+func (r *Repo) remoteAnswers() error {
+	if len(r.remotes()) == 0 {
+		return nil
+	}
+	if _, ok := r.remoteHeads(); !ok {
+		return coded(CodeRemoteUnreachable, errors.New("the remote did not answer, so the published trunk and its claims are unknown — reconnect, run git fetch, then retry"))
+	}
+	return nil
+}

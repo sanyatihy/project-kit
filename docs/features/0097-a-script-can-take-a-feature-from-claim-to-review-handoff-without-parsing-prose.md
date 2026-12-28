@@ -52,5 +52,6 @@ most.
 - [x] `compatibility.md` binds the fields and codes, and `kit help dispatch` documents the loop and the boundary
 - [x] a conformance test drives next, start, commit and finish through JSON alone, including a lost claim, a missing checkout, an unreachable remote and a publish followed by a failed audit
 - [x] `checkout_ready` is true only for an existing checkout of the claim branch, never a stale worktree registration
+- [x] A claim refuses with `remote_unreachable` before any check could answer "not yours" from local state
 
 ## Log
