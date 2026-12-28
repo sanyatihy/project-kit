@@ -21,6 +21,9 @@ operator for decisions that are not the operator's.
   Helpers share the lead's claim.
 - Agents answering product questions. A question addressed to the human stays the
   human's.
+- Spawning, supervising or messaging helpers. The orchestrator does that (Pi Roam
+  subagents, Claude agent teams, Gas City). Kit records only which branches belong to a
+  claim.
 - Merging helpers' work automatically. The lead integrates it, like any review.
 
 ## Design
@@ -34,12 +37,12 @@ operator for decisions that are not the operator's.
   protocol already forbids because two agents in one checkout overwrite each other.
 - **Handoff.** `kit hand <id> <actor> "<why>"` passes a live claim to another actor in
   one push and records it in Log, with no release-and-reclaim race. The holder may run
-  it. A role the policy allows may run it on a `stalled` claim. Rejected: reclaiming
+  it, and a lead may run it on a `stalled` claim. Rejected: reclaiming
   through `release`, which lets a third agent take the feature in between.
-- **Questions name a tier.** `kit block <id> "<q>" --to <role>` writes the box with its
-  addressee, defaulting to `human`. `next` routes the box to that role
+- **Questions name a tier.** `kit block <id> "<q>" --to lead|human` writes the box with
+  its addressee, defaulting to `human`. `next` routes the box to that tier
   (`action.actor: lead`). `audit` reports `answered-above-rank` (High) when a box
-  addressed to `human` is ticked in a commit whose `Kit-Role` is not operator.
+  addressed to `human` is ticked by an actor POLICY.md does not name as human.
 - **Files:** `internal/kit/start.go`, `internal/kit/claims.go`, `internal/kit/claim.go`,
   `internal/kit/finish.go`, `internal/kit/questions.go`, `internal/kit/next.go`,
   `internal/kit/audit.go`, `cmd/kit/main.go`, `templates/AGENTS-section.md`.
@@ -49,7 +52,7 @@ operator for decisions that are not the operator's.
 - [ ] `kit start <id> --helper` cuts a helper branch and worktree that the board counts as the lead's claim
 - [ ] `finish` refuses while a helper branch carries unintegrated commits, naming each branch
 - [ ] `kit hand` passes a claim to another actor in one push, guarded by holder or policy, and logged
-- [ ] `kit block --to <role>` routes a question to that tier, and `next` names the tier that must answer
+- [ ] `kit block --to lead|human` routes a question to that tier, and `next` names the tier that must answer
 - [ ] `audit` reports `answered-above-rank`, registered, with firing and quiet cases
 - [ ] the work protocol and `kit help dispatch` describe helpers, handoff and routed questions
 

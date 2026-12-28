@@ -22,6 +22,8 @@ orchestrator that dispatches agents to a second Mac and a GB10. It decides from
   and the operator or the orchestrator runs it.
 - Leases, expiry or automatic release of a quiet claim. Kit reports liveness. Whether to
   reclaim is the orchestrator's decision or the human's.
+- Process liveness. An orchestrator watches its own sessions; kit's liveness is the
+  claim's, as git records it.
 - A heartbeat finer than one push per Tasks box. A box is the unit of progress the doc
   already counts.
 
