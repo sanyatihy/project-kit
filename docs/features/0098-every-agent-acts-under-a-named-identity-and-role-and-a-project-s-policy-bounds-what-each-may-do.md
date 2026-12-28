@@ -35,7 +35,8 @@ drafting plans. Kit must bound every shape of fleet from the first day one runs.
 - **Recorded on every write.** Each commit kit makes carries `Kit-Actor:` and `Kit-Role:`
   trailers, so any clone can read who claimed, submitted, blocked or paused. `next --json`
   items gain `actor`. Rejected: branch config, which never leaves the machine.
-- **Two roles: `worker` and `lead`.** Read from `KIT_ROLE`. By default a worker claims,
+- **Two roles: `worker` and `lead`.** Read from `KIT_ROLE`; an actor who sets none is a
+  worker, so a forgotten variable never grants more. By default a worker claims,
   builds, blocks, pauses and submits, and a lead also plans, hands claims on and starts
   helpers. With no policy file, roles change nothing.
 - **The human is not a role.** `docs/POLICY.md` names the human actors, and only they may
@@ -46,7 +47,8 @@ drafting plans. Kit must bound every shape of fleet from the first day one runs.
   `audit` reports `policy-changed-by-agent` (High) when a commit by an actor not named
   as human touches the file. Rejected: a TOML file, which goes against "state is markdown and git".
 - **Limits.** The policy can cap live claims per actor and submissions awaiting review.
-  A cap on agents in total is the orchestrator's concurrency, so kit leaves it out. `kit start` refuses with exit 1 at a cap, and `next` names
+  A cap on agents in total is the orchestrator's concurrency, so kit leaves it out. The
+  default policy enforces at most 3 submissions awaiting review and no claim cap. `kit start` refuses with exit 1 at a cap, and `next` names
   the cap that holds. The review cap guards the scarcest resource, the human's attention
   (VISION).
 - **Freeze.** A human's `kit freeze "<why>"` pushes `refs/kit/freeze`, and while it
@@ -71,11 +73,13 @@ drafting plans. Kit must bound every shape of fleet from the first day one runs.
 ## Open questions
 
 - [x] 2026-12-28 · Which roles does kit know? Leaning: operator, planner, lead, worker; add reviewer only when a review tier exists.
-- [ ] 2026-12-28 · With docs/POLICY.md present, what is an actor that sets no KIT_ROLE? Leaning: worker, the least privilege, so a forgotten variable never grants more.
-- [ ] 2026-12-28 · Which limits does the default POLICY.md set? Leaning: none enforced, with a suggested 'awaiting review: 3' left commented so adoption changes nothing.
+- [x] 2026-12-28 · With docs/POLICY.md present, what is an actor that sets no KIT_ROLE? Leaning: worker, the least privilege, so a forgotten variable never grants more.
+- [x] 2026-12-28 · Which limits does the default POLICY.md set? Leaning: none enforced, with a suggested 'awaiting review: 3' left commented so adoption changes nothing.
 
 ## Log
 
 - 2026-12-28 — roles settled as `worker` and `lead` only, per the operator; more are
   added when a real tier needs one. The human is named in POLICY.md rather than given a
   role. The cap on live claims in total was dropped as orchestrator concurrency.
+- 2026-12-28 — an unset role is a worker, and the default policy caps the review queue at
+  3, per the operator. This replaces the leaning that adoption changes nothing.

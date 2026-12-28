@@ -30,7 +30,8 @@ operator for decisions that are not the operator's.
 
 - **Helpers.** `kit start <id> --helper "<box>"` is run by the claim holder. It cuts
   `help/<id>/<n>` from the claim branch's tip and prints a worktree. Kit reads
-  `help/<id>/*` as part of the claim, never as a rival claim.
+  `help/<id>/*` as part of the claim, never as a rival claim. A helper cannot start
+  helpers, so a claim is at most two levels deep.
 - **Helpers return work to the lead.** A helper commits on its branch, and only the lead
   ticks boxes on the claim branch. `finish` refuses while a helper branch carries commits
   the claim branch lacks. Rejected: helpers sharing the lead's worktree, which the
@@ -41,7 +42,8 @@ operator for decisions that are not the operator's.
   through `release`, which lets a third agent take the feature in between.
 - **Questions name a tier.** `kit block <id> "<q>" --to lead|human` writes the box with
   its addressee, defaulting to `human`. `next` routes the box to that tier
-  (`action.actor: lead`). `audit` reports `answered-above-rank` (High) when a box
+  (`action.actor: lead`). The lead's answer reaches the doc only through a reviewed merge,
+  like any answer, so it settles the question without bypassing the human. `audit` reports `answered-above-rank` (High) when a box
   addressed to `human` is ticked by an actor POLICY.md does not name as human.
 - **Files:** `internal/kit/start.go`, `internal/kit/claims.go`, `internal/kit/claim.go`,
   `internal/kit/finish.go`, `internal/kit/questions.go`, `internal/kit/next.go`,
@@ -58,7 +60,10 @@ operator for decisions that are not the operator's.
 
 ## Open questions
 
-- [ ] 2026-12-28 · May a helper start helpers of its own? Leaning: no, one level only; deeper tiers use kit hand, so a claim never grows an unbounded tree.
-- [ ] 2026-12-28 · May a lead tick a question addressed to lead with no operator review? Leaning: yes; only boxes addressed to human need an operator.
+- [x] 2026-12-28 · May a helper start helpers of its own? Leaning: no, one level only; deeper tiers use kit hand, so a claim never grows an unbounded tree.
+- [x] 2026-12-28 · May a lead tick a question addressed to lead with no operator review? Leaning: yes; only boxes addressed to human need an operator.
 
 ## Log
+
+- 2026-12-28 — per the operator: helpers cannot start helpers, and a lead cannot tick a
+  question on its own, so its answer goes through review. Both may relax later.
