@@ -1,0 +1,60 @@
+---
+id: 0099
+title: A lead can split a claimed feature across helpers, hand it on, and route questions up a tier
+status: Draft
+created: 2026-12-28
+submitted:
+needs: 0098
+---
+
+## Problem
+
+Today one feature means one claim, one worktree and one agent. A team under a lead has no
+legal way to work inside it: a second branch citing the id reads as a competing claim. A
+tier above a stalled worker can only `release` and race to reclaim. And every question
+goes to the human, even one a lead agent could answer, so a deep fleet stalls on the
+operator for decisions that are not the operator's.
+
+## Non-goals
+
+- Splitting a feature into features. Coherent outcomes stay one doc (protocol rule 2).
+  Helpers share the lead's claim.
+- Agents answering product questions. A question addressed to the human stays the
+  human's.
+- Merging helpers' work automatically. The lead integrates it, like any review.
+
+## Design
+
+- **Helpers.** `kit start <id> --helper "<box>"` is run by the claim holder. It cuts
+  `help/<id>/<n>` from the claim branch's tip and prints a worktree. Kit reads
+  `help/<id>/*` as part of the claim, never as a rival claim.
+- **Helpers return work to the lead.** A helper commits on its branch, and only the lead
+  ticks boxes on the claim branch. `finish` refuses while a helper branch carries commits
+  the claim branch lacks. Rejected: helpers sharing the lead's worktree, which the
+  protocol already forbids because two agents in one checkout overwrite each other.
+- **Handoff.** `kit hand <id> <actor> "<why>"` passes a live claim to another actor in
+  one push and records it in Log, with no release-and-reclaim race. The holder may run
+  it. A role the policy allows may run it on a `stalled` claim. Rejected: reclaiming
+  through `release`, which lets a third agent take the feature in between.
+- **Questions name a tier.** `kit block <id> "<q>" --to <role>` writes the box with its
+  addressee, defaulting to `human`. `next` routes the box to that role
+  (`action.actor: lead`). `audit` reports `answered-above-rank` (High) when a box
+  addressed to `human` is ticked in a commit whose `Kit-Role` is not operator.
+- **Files:** `internal/kit/start.go`, `internal/kit/claims.go`, `internal/kit/claim.go`,
+  `internal/kit/finish.go`, `internal/kit/questions.go`, `internal/kit/next.go`,
+  `internal/kit/audit.go`, `cmd/kit/main.go`, `templates/AGENTS-section.md`.
+
+## Tasks
+
+- [ ] `kit start <id> --helper` cuts a helper branch and worktree that the board counts as the lead's claim
+- [ ] `finish` refuses while a helper branch carries unintegrated commits, naming each branch
+- [ ] `kit hand` passes a claim to another actor in one push, guarded by holder or policy, and logged
+- [ ] `kit block --to <role>` routes a question to that tier, and `next` names the tier that must answer
+- [ ] `audit` reports `answered-above-rank`, registered, with firing and quiet cases
+- [ ] the work protocol and `kit help dispatch` describe helpers, handoff and routed questions
+
+## Open questions
+
+- [ ] 2026-12-28 · May a helper start helpers of its own? Leaning: no, one level only; deeper tiers use kit hand, so a claim never grows an unbounded tree.
+
+## Log
