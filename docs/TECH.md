@@ -71,7 +71,7 @@ belong to the agent runner, not kit.
   which cannot be claimed and is frozen on trunk. Section writes locate a heading through
   the same fence and comment masking the parser uses, so a heading quoted in an example
   never receives one. Answer in the plan, tick the box and commit both before resuming.
-  On a claim's own checkout `block` then pushes the branch; a failed push exits 2 with
+  On a claim's own never-submitted checkout `block` then pushes the branch; a failed push exits 2 with
   the question committed. The board reads another checkout's claim for questions at its
   remote tip, falling back to this checkout's copy when the tip cannot be read. Commands
   keep this checkout's copy, so a holder's retried `start` still resumes its claim. `docs/INBOX.md` is retired; `inbox-retired`
@@ -163,7 +163,8 @@ belong to the agent runner, not kit.
   push outcome retains evidence; retry reconciles it with the remote.
 - A won or resumed claim tracks its own remote branch, written as config because the
   remote-tracking ref may be absent, so a bare `git push` publishes. The protocol pushes
-  each box commit while the feature is Draft; after submission only `finish` publishes.
+  each box commit until the first submission; after it, reopened or not, only `finish`
+  publishes. A Submit commit in HEAD's history marks that.
 - Only a confirmed competing winner permits cleanup of an unchanged, unoccupied losing
   attempt. A worktree failure cannot undo a won claim. Receipt commits and their empty
   rebased equivalents are bookkeeping, not product work.
@@ -207,7 +208,7 @@ belong to the agent runner, not kit.
   (--offline or no remote), `unreachable`, `unfetched` (tip object absent) or
   `unpublished` (the remote carries no such branch). A tip without the doc publishes 0/0.
   No fetch is added; `done`, `total` and `moved` keep their 0081 meaning. On the
-  holder's checkout, guidance names `git push` while its Draft claim is strictly ahead of
+  holder's checkout, guidance names `git push` while its never-submitted claim is strictly ahead of
   that tip. It is no audit check: being ahead between commit and push is healthy.
 - Board items carry an optional `worktree` path relative to the surveyed repo root,
   from the batched NUL-delimited worktree listing. Taken entries print it; guidance

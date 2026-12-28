@@ -213,3 +213,23 @@ func TestTheHolderResumesItsBlockedClaimFromItsTrunkCheckout(t *testing.T) {
 	a.run("next").ok().has("Should widgets expire?")
 	a.run("start", "0007").ok().has("work/0007")
 }
+
+func TestAReopenedClaimPublishesNothingBeforeFinish(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.run("start", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.write("docs/features/0007-widget.md", doc("0007", "A widget", "Draft", "", "- [x] Build it"))
+	submitting(w, "0007").ok()
+	w.git("push", "-q")
+	w.run("reopen", "0007", "review asked for more").ok()
+	w.write("widget.go", "package widget\n")
+	w.commitAll("Revise the widget")
+	w.run("next").ok().lacks("git push")
+
+	before := w.gitOut(nil, "ls-remote", "origin", "refs/heads/work/0007")
+	w.run("block", "0007", "Should widgets expire?").ok()
+	if after := w.gitOut(nil, "ls-remote", "origin", "refs/heads/work/0007"); after != before {
+		t.Errorf("block published a reopened revision before finish: %s -> %s", before, after)
+	}
+}

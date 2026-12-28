@@ -55,6 +55,7 @@ any of them.
 - [x] `next` names the push on a holder's checkout that is strictly ahead of its remote tip
 - [x] `block` on a claim's checkout publishes the question, and another clone's `next` shows the feature blocked
 - [x] only the board reads another claim's questions at its tip, so a holder retrying `kit start` from its trunk checkout still resumes its blocked claim
+- [x] a reopened claim publishes nothing before finish: the push hint and `block`'s push need a claim never submitted, not a Draft status
 
 ## Log
 
