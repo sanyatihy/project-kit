@@ -55,5 +55,6 @@ most.
 - [x] A claim refuses with `remote_unreachable` before any check could answer "not yours" from local state
 - [x] In JSON mode, usage and flag errors of `start` and `finish` print the failure object
 - [x] A failed finish names the candidate the gate started on, even when the gate moved HEAD
+- [x] The dispatch loop opens a pull request only on `published: true`, and `not_attempted` means only that this run pushed nothing
 
 ## Log

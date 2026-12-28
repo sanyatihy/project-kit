@@ -122,7 +122,8 @@ Answering is ticking the box: the question stays in the doc as part of its histo
 
 `kit finish --json` keeps its success object. On failure it prints `code`, `fix`,
 `candidate` (the commit checked or pushed) and `publication`: `confirmed`, `unconfirmed`
-or `not_attempted`. A confirmed publication can still fail its final audit.
+or `not_attempted`, which says only that this run sent no push. A confirmed publication
+can still fail its final audit. Open a pull request only on `published: true`.
 
 Stable codes, for callers that act differently on them:
 

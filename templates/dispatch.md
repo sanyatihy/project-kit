@@ -20,10 +20,14 @@ and codes are bound in `kit help compatibility`.
      retry from the same clone later. `other`: report `fix` to a human.
 3. The agent works the feature under the protocol in `AGENTS.md`, then runs
    `kit finish --json -- <gate argv>` in its worktree.
-   - exit 0: open the pull request titled `pr_title` for `branch` against `base`.
-   - exit 2: `publication` says what landed: `confirmed` means `candidate` is already
-     pushed, `unconfirmed` that it may be, `not_attempted` that it is not. Fix the
-     cause and retry finish; a retry revalidates without a duplicate submission.
+   - exit 0 with `published: true`: open the pull request titled `pr_title` for
+     `branch` against `base`. With `published: false` there is no remote to review on;
+     report it.
+   - exit 2: open no pull request. `publication` says what this run pushed:
+     `confirmed` means `candidate` is pushed, `unconfirmed` that it may be, and
+     `not_attempted` that this run sent no push; an earlier run may still have
+     published. Fix the cause and retry finish until it reports `published: true`; a
+     retry revalidates without a duplicate submission.
 
 Kit has no retry policy. Whether and when to retry depends on the dispatcher's deadline.
 
