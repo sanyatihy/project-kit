@@ -202,6 +202,17 @@ func TestAQuestionThatCannotBePublishedStaysCommittedAndSaysSo(t *testing.T) {
 	if subject := w.gitOut(nil, "log", "-1", "--format=%s"); !strings.Contains(subject, "Ask 0007") {
 		t.Errorf("the question's commit is missing; HEAD is %q", subject)
 	}
+
+	// The retry adds no second box and publishes the one already committed.
+	w.git("remote", "set-url", "origin", filepath.Join(a.Root, "..", "origin.git"))
+	w.run("block", "0007", "Should widgets expire?").ok()
+	if n := strings.Count(w.read("docs/features/0007-widget.md"), "Should widgets expire?"); n != 1 {
+		t.Errorf("the retry left %d copies of the question", n)
+	}
+	if local, remote := w.gitOut(nil, "rev-parse", "HEAD"),
+		w.gitOut(nil, "ls-remote", "origin", "refs/heads/work/0007"); !strings.HasPrefix(remote, local) {
+		t.Errorf("the retry did not publish the question: remote %q, local %s", remote, local)
+	}
 }
 
 func TestTheHolderResumesItsBlockedClaimFromItsTrunkCheckout(t *testing.T) {

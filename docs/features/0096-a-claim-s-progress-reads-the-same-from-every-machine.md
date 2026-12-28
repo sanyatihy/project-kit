@@ -60,6 +60,7 @@ any of them.
 - [x] published progress and the push hint read the remote claims push to, so a stale second remote cannot stand in for it
 - [x] the tip's doc is found by id, so a renamed doc still reads its progress and questions, and a missing one is unavailable rather than 0/0
 - [x] the board blocks a claim on the union of this checkout's questions and its tip's, so it agrees with what `start` refuses over
+- [x] retrying `block` with a question already asked keeps the one box, commits it if needed, and publishes it
 
 ## Log
 

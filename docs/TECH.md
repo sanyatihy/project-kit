@@ -71,11 +71,13 @@ belong to the agent runner, not kit.
   which cannot be claimed and is frozen on trunk. Section writes locate a heading through
   the same fence and comment masking the parser uses, so a heading quoted in an example
   never receives one. Answer in the plan, tick the box and commit both before resuming.
-  On a claim's own never-submitted checkout `block` then pushes the branch; a failed push exits 2 with
-  the question committed. For another checkout's claim the board adds the open questions
-  at its remote tip to this checkout's own, so it never offers what `start` refuses.
-  Commands keep this checkout's copy, so a holder's retried `start` still resumes. `docs/INBOX.md` is retired; `inbox-retired`
-  reports one that survives, because `init` cannot delete what it did not write.
+  On a claim's own never-submitted checkout `block` then pushes the branch; a failed push
+  exits 2 with the question committed, and asking it again adds no box and retries the
+  push. For another checkout's claim the board adds the open questions at its remote tip
+  to this checkout's own, so it never offers what `start` refuses. Commands keep this
+  checkout's copy, so a holder's retried `start` still resumes. `docs/INBOX.md` is
+  retired; `inbox-retired` reports one that survives, because `init` cannot delete what
+  it did not write.
 - Pause commits this checkout's whole tree, records `— paused: <why>` in the feature's
   `## Log`, pushes the branch and verifies the advertised tip. It keeps the claim and
   writes no status: paused work is unfinished, and a submission states the opposite. The

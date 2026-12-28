@@ -202,14 +202,23 @@ func AskQuestion(r *Repo, target *Feature, question string, today time.Time) (st
 			return err
 		}
 		body := Normalise(string(raw))
-		updated, ok := AppendToSection(body, QuestionsHeading, line)
-		if !ok {
-			// `kit new` scaffolds the heading and the template says to delete it when
-			// empty, so a doc without one is normal rather than broken.
-			updated = addQuestionsSection(body, line)
-		}
-		if err := replaceFile(target.Path, updated); err != nil {
-			return err
+		// A retry after a failed push or commit asks the same question again: keep the
+		// box already written, commit it if it is not yet, and publish below.
+		if asked := askedAlready(body, question); asked != "" {
+			line = asked
+			if !r.HasHistory() || strings.TrimSpace(r.git("status", "--porcelain", "--", target.Path)) == "" {
+				return nil
+			}
+		} else {
+			updated, ok := AppendToSection(body, QuestionsHeading, line)
+			if !ok {
+				// `kit new` scaffolds the heading and the template says to delete it when
+				// empty, so a doc without one is normal rather than broken.
+				updated = addQuestionsSection(body, line)
+			}
+			if err := replaceFile(target.Path, updated); err != nil {
+				return err
+			}
 		}
 		if !r.HasHistory() {
 			return nil
@@ -309,4 +318,19 @@ func addQuestionsSection(body, line string) string {
 		return body[:at+1] + section + "\n" + body[at+1:]
 	}
 	return strings.TrimRight(body, "\n") + "\n\n" + section
+}
+
+// askedAlready returns the open box in a doc that asks exactly this question, or "".
+func askedAlready(body, question string) string {
+	_, rest := ParseFrontmatter(body)
+	for _, q := range (&Feature{sections: ParseSections(rest)}).OpenQuestions() {
+		if q.Text != question {
+			continue
+		}
+		if q.When.IsZero() {
+			return "- [ ] " + q.Text
+		}
+		return "- [ ] " + q.When.Format(DateLayout) + " " + questionSep + " " + q.Text
+	}
+	return ""
 }
