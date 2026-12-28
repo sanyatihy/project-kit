@@ -1,9 +1,9 @@
 ---
 id: 0096
 title: A claim's progress reads the same from every machine
-status: Draft
+status: Submitted
 created: 2026-12-27
-submitted:
+submitted: 2026-12-28
 needs:
 ---
 
