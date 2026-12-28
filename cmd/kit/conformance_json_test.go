@@ -10,9 +10,12 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sanyatihy/project-kit/internal/kit"
 )
 
 // payload parses one `--json` run into its raw keys, whatever the exit code: the shape
@@ -212,5 +215,87 @@ func TestAFailedFinishSaysWhatLanded(t *testing.T) {
 	if got["code"] != "publication_unconfirmed" || got["publication"] != "unconfirmed" ||
 		got["candidate"] != w.gitOut(nil, "rev-parse", "HEAD") {
 		t.Errorf("an unacknowledged push reads %v", got)
+	}
+}
+
+// TestADispatcherTakesAFeatureToReviewThroughJSONAlone is the loop `kit help dispatch`
+// documents, driven by a script that reads nothing but stdout JSON and exit codes.
+func TestADispatcherTakesAFeatureToReviewThroughJSONAlone(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+	feature(a, "0008", "gadget", "A gadget", "Draft", "- [ ] Build it")
+	a.commitAll("another plan")
+	a.git("push", "-q", "origin", "HEAD:refs/heads/main")
+	b.git("pull", "-q", "--ff-only")
+
+	ready := func() []string {
+		var board struct {
+			Ready []struct {
+				ID string `json:"id"`
+			} `json:"ready"`
+		}
+		if err := json.Unmarshal([]byte(a.run("next", "--json").ok().Stdout), &board); err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, item := range board.Ready {
+			ids = append(ids, item.ID)
+		}
+		return ids
+	}
+	if got := ready(); len(got) != 2 || got[0] != "0007" {
+		t.Fatalf("the board offers %v", got)
+	}
+
+	// An unreachable remote refuses before anything is claimed.
+	r := a.withGit(`if [ "$3" = ls-remote ]; then exit 1; fi`, "start", "0007", "--json").fails(2)
+	if !strings.Contains(r.Stdout, `"code": "remote_unreachable"`) || a.resolves("refs/heads/work/0007") {
+		t.Errorf("an unreachable remote reads %s", r.Stdout)
+	}
+
+	// Another dispatcher wins 0007 first, so this one loses it and takes the next.
+	startResult(b, 0, "0007", "--json")
+	if lost := startResult(a, 1, "0007", "--json"); lost["code"] != "claimed" {
+		t.Errorf("a lost claim reads %v", lost)
+	}
+	if got := ready(); len(got) != 1 || got[0] != "0008" {
+		t.Fatalf("after the loss the board offers %v", got)
+	}
+
+	// A held claim without its checkout is not launched; once cleared, the retry recovers.
+	a.write(WorktreesDirName+"/work/0008", "in the way\n")
+	if held := startResult(a, 0, "0008", "--json"); held["outcome"] != "won" || held["checkout_ready"] != false {
+		t.Fatalf("a claim without its checkout reads %v", held)
+	}
+	if err := os.Remove(a.path(WorktreesDirName + "/work/0008")); err != nil {
+		t.Fatal(err)
+	}
+	got := startResult(a, 0, "0008", "--json")
+	if got["outcome"] != "recovered" || got["checkout_ready"] != true {
+		t.Fatalf("the retry reads %v", got)
+	}
+	w := projectAt(t, got["worktree"].(string))
+	feature(w, "0008", "gadget", "A gadget", "Draft", "- [x] Build it")
+	w.commitAll("Build the gadget")
+
+	// The push lands and the final audit cannot reach the remote: publication confirmed.
+	pushed, confirmed := filepath.Join(t.TempDir(), "pushed"), filepath.Join(t.TempDir(), "confirmed")
+	script := `if [ "$3" = push ]; then "$real_git" "$@" || exit $?; touch ` + shellQuote(pushed) + `; exit 0; fi
+if [ "$3" = ls-remote ] && [ -f ` + shellQuote(pushed) + ` ]; then
+  [ -f ` + shellQuote(confirmed) + ` ] && exit 1
+  touch ` + shellQuote(confirmed) + `
+fi`
+	failed := failedFinish(w.withGit(script, "finish", "--json", "--", "true"))
+	tip := strings.Fields(w.gitOut(nil, "ls-remote", "origin", "refs/heads/work/0008"))[0]
+	if failed["publication"] != "confirmed" || failed["code"] != "remote_unreachable" || failed["candidate"] != tip {
+		t.Errorf("a publish followed by a failed audit reads %v, remote tip %s", failed, tip)
+	}
+
+	var h kit.Handoff
+	if err := json.Unmarshal([]byte(w.run("finish", "--json", "--", "true").ok().Stdout), &h); err != nil {
+		t.Fatal(err)
+	}
+	if !h.Published || h.Candidate != tip || h.PRTitle != "A gadget" || h.Branch != "work/0008" {
+		t.Errorf("the retried finish hands off %+v", h)
 	}
 }
