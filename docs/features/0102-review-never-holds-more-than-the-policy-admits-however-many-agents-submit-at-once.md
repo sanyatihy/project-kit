@@ -10,10 +10,9 @@ needs: 0098
 ## Problem
 
 An autonomous fleet of any shape can finish work faster than one human can review it, and
-the human's attention is the scarcest resource (VISION). The operator set a cap of 3. A
-cap that is only checked can be beaten: twenty agents read "two waiting" and all twenty
-publish. No forge offers a "most PRs awaiting review" rule, so the kit that publishes the
-work is the place to admit it.
+the human's attention is the scarcest resource (VISION). 0098 advises a cap, which
+twenty agents reading "two waiting" can all beat at once. No forge offers a "most PRs
+awaiting review" rule, so the kit that publishes the work is the place to admit it.
 
 ## Non-goals
 
@@ -29,9 +28,7 @@ work is the place to admit it.
   `git push --atomic` that creates the slot exclusively. Both refs land or neither does,
   so a slot never outlives a failed publish and no candidate escapes admission. An
   ambiguous result is settled by reading both refs back, never by assuming.
-- **`review slots` in the policy sets the count.** It is 3 by default (0098). Lowering it
-  honours slots already held and admits nothing new until the count falls below the new
-  cap.
+- **`review slots` in the policy sets the count,** 3 by default (0098).
 - **Revisions keep their slot.** A finish on a branch that already holds a slot moves the
   slot to the new candidate in the same atomic push, with a lease.
 - **A full queue never traps an answer.** A finish whose diff touches only
@@ -57,15 +54,17 @@ work is the place to admit it.
 
 - [ ] `finish` publishes the candidate and its slot in one atomic push, settling ambiguous results by reading both refs
 - [ ] two clones racing past the cap leave exactly the cap admitted, proven by a conformance test
-- [ ] revisions move their slot, an answer-only finish lands with every slot taken, and a lowered cap admits nothing new
+- [ ] revisions move their slot, and an answer-only finish lands with every slot taken
 - [ ] integrated, dropped and branch-deleted candidates free their slots, reclaimed under a lease
 - [ ] `unadmitted` is reported by `next` and `audit`, registered with firing and quiet cases, and unreadable slots refuse with `review_capacity_unknown`
 
+## Open questions
+
+- [ ] 2026-12-28 · How does a lowered cap stay exact? Concurrent publishers can each take a free lower slot.
+- [ ] 2026-12-28 · How does a slot identify its branch? A candidate OID can sit on two branches.
+- [ ] 2026-12-28 · What happens to the local Submitted commit when a publish loses the slot race?
+- [ ] 2026-12-28 · Which answer finishes are exempt? Recording an answer also edits the plan, not only `## Open questions`.
+
 ## Log
 
-- 2026-12-28 — parked after the third review, per the operator's "do not over-engineer".
-  The cap of 3 is advice in 0098, and the orchestrator that opens pull requests admits
-  them. Before activation, resolve: lowering the cap lets concurrent publishers each take
-  a free lower slot; a candidate OID does not identify its branch; a lost race leaves a
-  local Submitted commit; and recording an answer edits more than `## Open questions`.
-- 2026-12-28 — parked: Hard review admission belongs to the orchestrator for now; open review findings are listed in Log
+- 2026-12-28 — parked: hard review admission belongs to the orchestrator for now.

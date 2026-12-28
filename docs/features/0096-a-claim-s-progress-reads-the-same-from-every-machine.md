@@ -12,8 +12,8 @@ needs:
 A claim is pushed once, carrying only its doc, and its work stays local until review. So
 the board's progress and `stalled` are true only on the machine holding the claim, and a
 question asked there never leaves it. The backlog trigger "a second machine joins" has
-fired: orchestrators will run agents on a second Mac and a GB10, and read
-`kit next --json` from elsewhere.
+fired: orchestrators run agents on several machines and read `kit next --json` from
+any of them.
 
 ## Non-goals
 
@@ -56,8 +56,3 @@ fired: orchestrators will run agents on a second Mac and a GB10, and read
 - [ ] `block` on a claim's checkout publishes the question, and another clone's `next` shows the feature blocked
 
 ## Log
-
-- 2026-12-28 — the backlog entry this promotes is removed in the planning round.
-- 2026-12-28 — after the third review: the `claim-unpushed` check and the `liveness`
-  enum were cut, since kit publishes evidence and the orchestrator judges it. Pushes stop
-  at submission, and `published` carries its total.

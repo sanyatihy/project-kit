@@ -62,14 +62,3 @@ agents cannot rewrite.
 - [x] 2026-12-28 · Which limits does the default POLICY.md set? Decided: 3 review slots and no claim cap.
 
 ## Log
-
-- 2026-12-28 — roles settled as `worker` and `lead` only, per the operator. The cap on
-  live claims in total was dropped as orchestrator concurrency.
-- 2026-12-28 — an unset role is a worker, and the default policy caps the review queue at
-  3, per the operator.
-- 2026-12-28 — after external review: identity moved to 0100 and routed questions to 0101.
-  `kit freeze`, the humans list, the claim cap and the identity-based audit checks were
-  cut, since the forge enforces human authority and orchestrators stop sessions.
-- 2026-12-28 — after the third review: the cap of 3 stays in the policy as advice, and
-  hard admission belongs to the orchestrator that opens pull requests. A race-proof cap
-  in kit, 0102, is parked.

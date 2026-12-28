@@ -53,8 +53,3 @@ most.
 - [ ] a conformance test drives next, start, commit and finish through JSON alone, including a lost claim, a missing checkout, an unreachable remote and a publish followed by a failed audit
 
 ## Log
-
-- 2026-12-28 — after external review: a failed finish reports publication certainty,
-  and the guidance no longer claims a locked trunk stops every write.
-- 2026-12-28 — after the third review: `retryable`, `overlaps` in `start`, the
-  exhaustive registry and JSON for `--plan` and `--work` were cut or deferred.

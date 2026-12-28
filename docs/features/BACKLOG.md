@@ -80,10 +80,9 @@ walk per claim in `stalled`. Measured 2026-10-29: 2.4 s at 3 claims, about 6 s f
 ## A claim cannot be handed to a different agent
 
 0100 binds a claim to its actor, and a dead worker is recovered by restarting it under
-its own name. A lead or orchestrator cannot give the claim to another actor without the
-human deleting the branch. A safe transfer needs an ownership generation and a separate
-local branch for the recipient, because git cannot check one branch out twice in a
-clone. The second external review of 0100 lists the races.
+its own name. Giving the claim to another actor takes the human deleting the branch. A
+safe transfer needs an ownership generation and a separate local branch for the
+recipient, because git cannot check one branch out twice in a clone.
 
 **Value:** a stalled claim moves to a different agent without a human touching git.
 **Promote when:** an orchestrator needs to reassign a claim it cannot restart under the

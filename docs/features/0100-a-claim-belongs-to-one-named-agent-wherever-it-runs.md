@@ -34,7 +34,7 @@ machine cannot pick its own claim back up.
   An actor name is one agent at a time; running it twice is the orchestrator's bug, and
   `kit help dispatch` says so.
 - **Kit writes check the owner.** `pause`, `release`, `submit` and `finish` on a claim
-  refuse `owner_changed` when the caller is not its owner, naming the claim.
+  refuse `not_owner` when the caller is not its owner, naming the claim.
 - **No actor, no change.** Without `KIT_ACTOR`, and for claims made before this feature,
   recovery stays bound to the clone as today. `kit help dispatch` says orchestrators must
   set a distinct `KIT_ACTOR` per agent and finish older claims before running a fleet.
@@ -48,13 +48,6 @@ machine cannot pick its own claim back up.
 - [ ] claim and harvest commits carry `Kit-Actor:` when `KIT_ACTOR` is set, and `next --json` items carry `owner`
 - [ ] a retried `start` recovers only for the owning actor, proven by two actors in one clone
 - [ ] the owning actor recovers its claim from another clone, proven by a two-clone conformance test
-- [ ] kit writes on a claim refuse `owner_changed` for any other actor, and unnamed actors and older claims keep today's rules
+- [ ] kit writes on a claim refuse `not_owner` for any other actor, and unnamed actors and older claims keep today's rules
 
 ## Log
-
-- 2026-12-28 — after the second review: ownership bound to actor and generation, with a
-  `kit hand` transfer.
-- 2026-12-28 — after the third review: `kit hand`, generations, `Kit-Hand-To:`,
-  per-commit trailers and actor-specific worktrees were cut. Git cannot check one branch
-  out twice in a clone, and a dead worker is recovered by restarting it under its own
-  name. Handing a claim to another agent is a backlog entry.

@@ -48,8 +48,8 @@ whether work is any good: `audit` reports what is checkable and never guesses, b
 being believed is the only thing it has. And not a service — nothing here may require
 a daemon, a server, or an account. Not an orchestrator either: scheduling, concurrency,
 supervising sessions, inboxes, sandboxes and model choice belong to the tools that run
-agents, such as Pi Roam, Gas City or a Symphony-style dispatcher. Kit is the state and
-the guardrails they read and cannot bypass through it.
+agents, such as Pi Roam, Gas City or a Symphony-style dispatcher. Kit is the state they
+read and the guardrails they work within.
 
 ## What it is measured by
 
