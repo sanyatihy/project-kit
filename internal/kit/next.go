@@ -287,7 +287,7 @@ func Survey(r *Repo) Plan {
 			}
 		}
 		if claim != "" {
-			item.Published, item.PublishedUnavailable = r.published(item.Branch, f.Rel)
+			item.Published, item.PublishedUnavailable = r.published(item.Branch, f)
 		}
 		// Both are "cannot start yet, and here is why", reported the same way. A
 		// question comes first because a human already has to answer it, so the

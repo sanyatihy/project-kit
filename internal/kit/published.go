@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"path"
 	"strings"
 	"time"
 )
@@ -25,7 +26,7 @@ const (
 // published reads a claim branch's progress at the tip the remote advertises, or names
 // why it cannot. It adds no fetch: the tip comes from the board's one ls-remote, and an
 // object this clone has not fetched is reported as such rather than guessed.
-func (r *Repo) published(branch, rel string) (*Published, string) {
+func (r *Repo) published(branch string, f *Feature) (*Published, string) {
 	tip, why := r.publishedTip(branch)
 	if why != "" {
 		return nil, why
@@ -34,9 +35,34 @@ func (r *Repo) published(branch, rel string) (*Published, string) {
 	if when.IsZero() {
 		return nil, PublishedUnfetched
 	}
-	// A tip without the doc carries no boxes for it, which is what it published.
-	open, total, _ := r.TasksOn(tip, rel)
+	doc, ok := r.tipDoc(tip, f)
+	if !ok {
+		return nil, PublishedUnfetched
+	}
+	open, total, ok := r.TasksOn(tip, doc)
+	if !ok {
+		return nil, PublishedUnfetched
+	}
 	return &Published{Done: total - open, Total: total, Moved: &when}, ""
+}
+
+// tipDoc finds the feature's doc on a tip by id, since the claim may have renamed it.
+// False unless exactly one doc there carries the id.
+func (r *Repo) tipDoc(tip string, f *Feature) (string, bool) {
+	if f.ID == "" {
+		return "", false
+	}
+	dir := path.Dir(f.Rel)
+	var found []string
+	for _, p := range gitPaths(r.git("ls-tree", "-z", "--name-only", tip, "--", dir+"/")) {
+		if name := path.Base(p); strings.HasPrefix(name, f.ID+"-") && strings.HasSuffix(name, ".md") {
+			found = append(found, p)
+		}
+	}
+	if len(found) != 1 {
+		return "", false
+	}
+	return found[0], true
 }
 
 // publishedTip is the tip advertised by the remote claims and pushes use, so a stale

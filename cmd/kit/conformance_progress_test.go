@@ -281,3 +281,33 @@ func TestAStaleSecondRemoteDoesNotStandInForTheClaimsOwn(t *testing.T) {
 		t.Errorf("published reads %s from the stale backup, want 1/1 from origin", got)
 	}
 }
+
+func TestARenamedDocStillReadsAtTheTip(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+	a.run("start", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.git("mv", "docs/features/0007-widget.md", "docs/features/0007-gadget.md")
+	w.write("docs/features/0007-gadget.md", doc("0007", "A gadget", "Draft", "", "- [x] Build it"))
+	w.commitAll("Build it, as a gadget")
+	w.run("block", "0007", "Should gadgets expire?").ok()
+
+	b.git("fetch", "-q", "origin")
+	plan := b.plan("next", "--json")
+	item := claimItem(t, plan, "0007")
+	if got := publishedOf(item); got != "1/1" {
+		t.Errorf("a renamed doc reads published %s on another clone, want 1/1", got)
+	}
+	if item.WaitingOn != "Should gadgets expire?" {
+		t.Errorf("a renamed doc's question is missed on another clone: %+v", item)
+	}
+
+	// No doc carrying the id on the tip is unavailable, not 0/0.
+	w.git("rm", "-q", "docs/features/0007-gadget.md")
+	w.commitAll("Lose the doc")
+	w.git("push", "-q", "origin", "HEAD:refs/heads/work/0007")
+	b.git("fetch", "-q", "origin")
+	if got := publishedOf(claimItem(t, b.plan("next", "--json"), "0007")); got != "unavailable:unfetched" {
+		t.Errorf("a tip without the doc reads %s", got)
+	}
+}

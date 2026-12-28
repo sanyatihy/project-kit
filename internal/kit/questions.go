@@ -125,7 +125,11 @@ func (r *Repo) claimQuestions(f *Feature) ([]OpenQuestion, bool) {
 	if why != "" {
 		return nil, false
 	}
-	out, err := r.gitRun("show", tip+":"+f.Rel)
+	doc, ok := r.tipDoc(tip, f)
+	if !ok {
+		return nil, false
+	}
+	out, err := r.gitRun("show", tip+":"+doc)
 	if err != nil {
 		return nil, false
 	}

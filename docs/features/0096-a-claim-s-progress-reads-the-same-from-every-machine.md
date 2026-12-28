@@ -58,6 +58,7 @@ any of them.
 - [x] a reopened claim publishes nothing before finish: the push hint and `block`'s push need a claim never submitted, not a Draft status
 - [x] every push names its refspec: the protocol and the `next` hint print `git push <remote> HEAD:refs/heads/<claim branch>`, and `block` pushes that to the remote kit picks
 - [x] published progress and the push hint read the remote claims push to, so a stale second remote cannot stand in for it
+- [x] the tip's doc is found by id, so a renamed doc still reads its progress and questions, and a missing one is unavailable rather than 0/0
 
 ## Log
 

@@ -207,7 +207,8 @@ belong to the agent runner, not kit.
   read from the tip advertised by the remote claims push to, so it is the same from every machine and
   never uses local work. Otherwise `published_unavailable` names the cause: `offline`
   (--offline or no remote), `unreachable`, `unfetched` (tip object absent) or
-  `unpublished` (the remote carries no such branch). A tip without the doc publishes 0/0.
+  `unpublished` (the remote carries no such branch). The doc is found on the tip by id, as
+  the claim may rename it; none, several or unreadable is `unfetched`, never 0/0.
   No fetch is added; `done`, `total` and `moved` keep their 0081 meaning. On the
   holder's checkout, guidance names `git push` while its never-submitted claim is strictly ahead of
   that tip. It is no audit check: being ahead between commit and push is healthy.
