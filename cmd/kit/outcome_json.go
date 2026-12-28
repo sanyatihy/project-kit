@@ -47,10 +47,14 @@ func startJSON(arg string) int {
 		out.Outcome = "recovered"
 	}
 	out.Branch, out.Worktree = claimed.Branch, claimed.Worktree
-	out.CheckoutReady = claimed.WorktreeErr == nil
-	if claimed.WorktreeErr != nil {
+	out.CheckoutReady = claimed.WorktreeErr == nil && repo.CheckoutReady(claimed.Branch, claimed.Worktree)
+	switch {
+	case claimed.WorktreeErr != nil:
 		out.Code = kit.CodeOther
 		out.Fix = fmt.Sprintf("the claim is yours, but its worktree could not be made: %v — make it at %s and work there", claimed.WorktreeErr, claimed.Worktree)
+	case !out.CheckoutReady:
+		out.Code = kit.CodeOther
+		out.Fix = fmt.Sprintf("the claim is yours, but %s is not a checkout of %s — if its directory was moved or deleted, run git worktree prune, then retry kit start %s", claimed.Worktree, claimed.Branch, id)
 	}
 	return out.print(0)
 }

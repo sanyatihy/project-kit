@@ -299,3 +299,19 @@ fi`
 		t.Errorf("the retried finish hands off %+v", h)
 	}
 }
+
+func TestStartJSONDoesNotCallAMissingCheckoutReady(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	worktree := startResult(a, 0, "0007", "--json")["worktree"].(string)
+	if err := os.Rename(worktree, worktree+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	if got := startResult(a, 0, "0007", "--json"); got["outcome"] != "recovered" || got["checkout_ready"] != false {
+		t.Errorf("a claim whose checkout was moved away reads %v", got)
+	}
+	a.git("worktree", "prune")
+	if got := startResult(a, 0, "0007", "--json"); got["checkout_ready"] != true {
+		t.Errorf("after a prune the retry reads %v", got)
+	}
+}

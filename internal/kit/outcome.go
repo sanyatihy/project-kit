@@ -1,7 +1,9 @@
 package kit
 
 import (
+	"context"
 	"errors"
+	"os"
 	"strings"
 )
 
@@ -79,4 +81,17 @@ func (r *Repo) foundationCode() string {
 		return CodeStaleCheckout
 	}
 	return CodeOther
+}
+
+// CheckoutReady reports whether path is an existing checkout of branch. Git keeps the
+// registration of a worktree whose directory was moved or deleted, and that is nowhere an
+// agent can work.
+func (r *Repo) CheckoutReady(branch, path string) bool {
+	if info, err := os.Stat(path); err != nil || !info.IsDir() || r.worktreeBranch(path) != branch {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
+	defer cancel()
+	out, err := gitCommand(ctx, path, "symbolic-ref", "--quiet", "--short", "HEAD").Output()
+	return err == nil && strings.TrimSpace(string(out)) == branch
 }
