@@ -52,7 +52,7 @@ any of them.
 
 - [x] `kit start` sets the claim's upstream, and the work protocol pushes each box commit while the feature is Draft
 - [x] board items carry `published` read from the remote tip, or `published_unavailable` with its cause, and existing fields are unchanged, proven by a two-clone conformance test
-- [ ] `next` names the push on a holder's checkout that is strictly ahead of its remote tip
+- [x] `next` names the push on a holder's checkout that is strictly ahead of its remote tip
 - [ ] `block` on a claim's checkout publishes the question, and another clone's `next` shows the feature blocked
 
 ## Log

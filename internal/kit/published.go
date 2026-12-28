@@ -1,6 +1,9 @@
 package kit
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Published is a claim's progress as its remote tip records it: what every machine reads,
 // unlike `done`, `total` and `moved`, which may use this clone's committed local work.
@@ -50,4 +53,27 @@ func (r *Repo) publishedTip(branch string) (string, string) {
 		}
 	}
 	return "", PublishedUnpublished
+}
+
+// unpushedHint names the push a holder owes: its Draft claim is strictly ahead of the
+// remote tip. Not an audit finding, since being ahead between commit and push is healthy,
+// and quiet after submission, when only finish publishes. Anything unreadable is quiet.
+func (r *Repo) unpushedHint(plan Plan) string {
+	for _, group := range [][]Item{plan.Yours, plan.Blocked} {
+		for _, item := range group {
+			if !item.Mine || item.Status != StatusDraft {
+				continue
+			}
+			tip, why := r.publishedTip(item.Branch)
+			if why != "" {
+				return ""
+			}
+			head := strings.TrimSpace(r.git("rev-parse", "--verify", "--quiet", "refs/heads/"+item.Branch))
+			if head == "" || head == tip || !r.reaches(tip, head) {
+				return ""
+			}
+			return item.ID + " has commits its remote branch lacks: run git push, so every other machine reads its progress."
+		}
+	}
+	return ""
 }

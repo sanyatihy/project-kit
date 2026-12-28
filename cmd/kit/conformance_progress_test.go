@@ -6,6 +6,7 @@ package main
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sanyatihy/project-kit/internal/kit"
@@ -111,4 +112,31 @@ func TestBoardItemsCarryTheProgressTheRemoteTipPublished(t *testing.T) {
 	if got := publishedOf(claimItem(t, b.plan("next", "--json"), "0007")); got != "unavailable:unreachable" {
 		t.Errorf("an unanswered remote reads %s", got)
 	}
+}
+
+func TestNextNamesThePushOnlyWhileTheHoldersDraftIsAheadOfItsRemoteTip(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.run("start", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.run("next").ok().lacks("git push")
+
+	w.write("widget.go", "package widget\n")
+	w.commitAll("Start the widget")
+	w.run("next").ok().has("0007 has commits its remote branch lacks", "git push")
+	if plan := w.plan("next", "--json"); !strings.Contains(plan.Guidance, "run git push") {
+		t.Errorf("--json guidance does not name the push: %q", plan.Guidance)
+	}
+	// Elsewhere the claim is somebody else's, and the push is not the reader's to make.
+	a.run("next").ok().lacks("git push")
+	// Offline nothing says the remote lacks it.
+	w.run("next", "--offline").ok().lacks("git push")
+
+	w.git("push", "-q")
+	w.run("next").ok().lacks("git push")
+
+	// After submission only finish publishes, so the hint is quiet.
+	w.write("docs/features/0007-widget.md", doc("0007", "A widget", "Draft", "", "- [x] Build it"))
+	submitting(w, "0007").ok()
+	w.run("next").ok().lacks("git push")
 }

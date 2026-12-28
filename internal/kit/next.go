@@ -497,6 +497,9 @@ func waitingOnLanding(r *Repo, f *Feature) string {
 // documented path, found nothing, and decided for itself.
 func guidanceFor(r *Repo, plan Plan) string {
 	guidance := primaryGuidance(r, plan)
+	if hint := r.unpushedHint(plan); hint != "" {
+		guidance += " " + hint
+	}
 	if ids := plan.localClaims(); len(ids) > 0 {
 		what := fmt.Sprintf("%d claims are", len(ids))
 		if len(ids) == 1 {

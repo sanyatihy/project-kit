@@ -202,7 +202,9 @@ belong to the agent runner, not kit.
   never uses local work. Otherwise `published_unavailable` names the cause: `offline`
   (--offline or no remote), `unreachable`, `unfetched` (tip object absent) or
   `unpublished` (the remote carries no such branch). A tip without the doc publishes 0/0.
-  No fetch is added; `done`, `total` and `moved` keep their 0081 meaning.
+  No fetch is added; `done`, `total` and `moved` keep their 0081 meaning. On the
+  holder's checkout, guidance names `git push` while its Draft claim is strictly ahead of
+  that tip. It is no audit check: being ahead between commit and push is healthy.
 - Board items carry an optional `worktree` path relative to the surveyed repo root,
   from the batched NUL-delimited worktree listing. Taken entries print it; guidance
   counts held claims and names `kit release <id>` for an absent agent. A checkout path
