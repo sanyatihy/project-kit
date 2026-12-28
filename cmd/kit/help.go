@@ -425,7 +425,9 @@ review state. --offline skips remote reads and labels reduced coverage; it does 
 prove remote availability or absence. Missing docs/features exits 2.
 
 Reads only, from any subdirectory. --json includes the same closing guidance.
-JSON progress fields are done and total. For several repositories:
+JSON progress fields are done and total. Claimed entries add published {done, total,
+moved} read from the remote tip alone, or published_unavailable: offline, unreachable,
+unfetched or unpublished. For several repositories:
   for d in ~/code/*; do (cd "$d" && kit next); done
 
   kit next --json

@@ -49,6 +49,11 @@ type Item struct {
 	// A pointer because `omitempty` does nothing for a struct: as a value, every
 	// unclaimed feature in --json carried a year-1 timestamp saying when it last moved.
 	Moved *time.Time `json:"moved,omitempty"`
+
+	// Published is the claim's progress at the remote tip, the same from every machine.
+	// When that tip cannot be read, PublishedUnavailable names why instead (0096).
+	Published            *Published `json:"published,omitempty"`
+	PublishedUnavailable string     `json:"published_unavailable,omitempty"`
 }
 
 // Waiting is one feature on the review board: submitted by its builder, pushed, and not
@@ -280,6 +285,9 @@ func Survey(r *Repo) Plan {
 					item.Done, item.Total = 0, 0
 				}
 			}
+		}
+		if claim != "" {
+			item.Published, item.PublishedUnavailable = r.published(item.Branch, f.Rel)
 		}
 		// Both are "cannot start yet, and here is why", reported the same way. A
 		// question comes first because a human already has to answer it, so the

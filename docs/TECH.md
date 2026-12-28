@@ -197,6 +197,12 @@ belong to the agent runner, not kit.
   tip; behind or diverged heads keep the remote answer, and unfetched objects give no
   count. Other checkouts' uncommitted ticks are excluded. Review and audit retain the
   published anchor, so an unpushed submission does not enter awaiting review.
+- Claimed items in yours, taken and blocked add `published: {done, total, moved}`, all
+  read from the first remote's advertised tip, so it is the same from every machine and
+  never uses local work. Otherwise `published_unavailable` names the cause: `offline`
+  (--offline or no remote), `unreachable`, `unfetched` (tip object absent) or
+  `unpublished` (the remote carries no such branch). A tip without the doc publishes 0/0.
+  No fetch is added; `done`, `total` and `moved` keep their 0081 meaning.
 - Board items carry an optional `worktree` path relative to the surveyed repo root,
   from the batched NUL-delimited worktree listing. Taken entries print it; guidance
   counts held claims and names `kit release <id>` for an absent agent. A checkout path

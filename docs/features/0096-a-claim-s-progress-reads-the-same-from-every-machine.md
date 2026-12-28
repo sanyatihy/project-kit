@@ -51,8 +51,10 @@ any of them.
 ## Tasks
 
 - [x] `kit start` sets the claim's upstream, and the work protocol pushes each box commit while the feature is Draft
-- [ ] board items carry `published` read from the remote tip, or `published_unavailable` with its cause, and existing fields are unchanged, proven by a two-clone conformance test
+- [x] board items carry `published` read from the remote tip, or `published_unavailable` with its cause, and existing fields are unchanged, proven by a two-clone conformance test
 - [ ] `next` names the push on a holder's checkout that is strictly ahead of its remote tip
 - [ ] `block` on a claim's checkout publishes the question, and another clone's `next` shows the feature blocked
 
 ## Log
+
+- 2026-12-28 — `published_unavailable` gains a fourth cause, `unpublished`: a claim the answering remote does not carry (a branch deleted after a checkpoint merge, or never pushed) has no tip to read, and none of the three planned causes describes it.
