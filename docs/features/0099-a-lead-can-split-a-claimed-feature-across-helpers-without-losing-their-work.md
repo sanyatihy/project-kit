@@ -1,7 +1,7 @@
 ---
 id: 0099
 title: A lead can split a claimed feature across helpers without losing their work
-status: Draft
+status: Parked
 created: 2026-12-28
 submitted:
 needs: 0097, 0100
@@ -71,3 +71,4 @@ a submission without anything noticing.
 - 2026-12-28 — after external review: handoff moved to 0100 and routed questions to 0101.
   Helpers became named branches created by exclusive push, with one branch classifier, a
   `git cherry` test at finish and orphan handling after a handoff.
+- 2026-12-28 — parked: Teams depend on how the first orchestrator shares a feature; open review findings are listed in Log
