@@ -1,9 +1,9 @@
 ---
 id: 0100
 title: A claim belongs to one named agent, wherever it runs
-status: Draft
+status: Submitted
 created: 2026-12-28
-submitted:
+submitted: 2026-12-29
 needs: 0097
 ---
 
