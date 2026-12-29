@@ -355,3 +355,31 @@ func TestACheckpointMergedClaimKeepsItsOwner(t *testing.T) {
 		t.Errorf("another actor in the recovering clone reads %v", got)
 	}
 }
+
+func TestTheBoardDoesNotGiveAnotherActorsClaimToTheReader(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.runAs("worker-1", "claim", "0007").ok()
+	w := a.claimWorktree("work/0007")
+
+	var plan kit.Plan
+	if err := json.Unmarshal([]byte(w.runAs("worker-2", "next", "--json").ok().Stdout), &plan); err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Yours) != 0 || plan.Claiming != "" || len(plan.Taken) != 1 || plan.Taken[0].Mine {
+		t.Errorf("another actor's claim reads as the reader's: yours %+v, claiming %q, taken %+v", plan.Yours, plan.Claiming, plan.Taken)
+	}
+	if plan.Action != nil && plan.Action.Kind == "implement_task" {
+		t.Errorf("the board tells another actor to implement: %+v", plan.Action)
+	}
+
+	// The owner, and a reader naming no actor, keep today's board.
+	for _, actor := range []string{"worker-1", ""} {
+		if err := json.Unmarshal([]byte(w.runAs(actor, "next", "--json").ok().Stdout), &plan); err != nil {
+			t.Fatal(err)
+		}
+		if len(plan.Yours) != 1 || plan.Claiming != "0007" {
+			t.Errorf("actor %q lost its own claim: yours %+v, claiming %q", actor, plan.Yours, plan.Claiming)
+		}
+	}
+}

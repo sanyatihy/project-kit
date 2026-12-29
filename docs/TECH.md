@@ -332,19 +332,24 @@ belong to the agent runner, not kit.
   with no surrounding space. Unset or empty, every rule below is skipped and a claim stays
   bound to the clone. `internal/kit/owner.go` holds all of it.
 - The claim receipt, and the Submit that first commits a harvested doc, carry
-  `Kit-Actor: <name>`. The owner is read from the oldest receipt or `Submit <id>` on the
-  claim tip's first-parent line since the trunk, so a merged-in trunk lends no other
-  feature's receipt; failing that, this clone's own receipt if the tip contains it. A
-  checkpoint merge that puts the receipt on the trunk leaves other clones no owner to read.
-- A retried claim whose local receipt names another actor is `not_yours` with code
-  `not_owner`, before the receipt is reused. In a clone with no receipt, a remote claim
-  whose receipt names the caller is adopted: the branch is made at the remote tip (a local
-  branch must contain it), the receipt becomes this clone's `refs/kit/claims/<id>`, and
-  the claim resumes as `recovered`. A tip that cannot be fetched is `remote_unreachable`,
-  never `claimed`, so an owner is not told to abandon its own claim.
+  `Kit-Actor: <name>`. The owner of a harvested claim is the actor whose `finish` first
+  publishes it. The owner is the newest receipt for the id on the claim tip's first-parent
+  line, or failing one the newest `Submit <id>` naming an actor; subjects are compared in Go.
+  First-parent, so a merged-in trunk lends no other feature's receipt; unbounded by the
+  trunk, so a checkpoint merge keeps the owner. Commits since the trunk are read first.
+- The owner is checked on the exact receipt a retried claim reuses, in `resumeClaim` and
+  `prepareClaim`: another actor's is `not_yours` with code `not_owner`. A confirmed
+  receipt naming the caller is trusted only while the remote tip records the same owner,
+  and a named claim whose local branch lacks the remote tip refuses to resume rather than
+  fast-forward. In a clone with no receipt, a remote claim naming the caller is adopted:
+  the branch is made at the remote tip (a local branch must contain it), the receipt
+  becomes this clone's `refs/kit/claims/<id>`, and the claim resumes as `recovered`.
 - `pause`, `release`, `submit` and `finish` refuse `not_owner` (exit 2) when both the
-  caller and the claim name actors and they differ, after each command's own checks.
+  caller and the claim name actors and they differ, after each command's own checks. With
+  a remote, the owner is read at the claim's remote tip, fetched when missing. A tip that
+  cannot be read is `remote_unreachable`, never ownerless.
 - `next --json` items with a claim carry `owner` when one is recorded and readable.
+  Another actor's claim is never `yours`, `mine` or `claiming`, even read in its worktree.
 
 ## Verification and release
 

@@ -112,6 +112,13 @@ func (r *Repo) ClaimOwner(f *Feature, branch string) string {
 	return owner
 }
 
+// ownedByAnother reports whether the caller and a claim's owner both name actors, and
+// different ones.
+func (r *Repo) ownedByAnother(owner string) bool {
+	actor, err := Actor()
+	return err == nil && actor != "" && owner != "" && owner != actor
+}
+
 // checkReceipt is run on the exact receipt a claim is about to reuse, so no acquisition
 // can slip between the check and the reuse. Another actor's receipt is not_owner; it
 // reports whether the receipt names the caller. A caller naming no actor, or a receipt

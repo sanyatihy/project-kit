@@ -257,9 +257,16 @@ func Survey(r *Repo) Plan {
 			claim = claims[0]
 			item.Branch = claim
 		}
-		if item.Mine = r.Mine(f.ID); item.Mine {
+		if claim != "" {
+			item.Owner = r.ClaimOwner(f, claim)
+		}
+		// Another actor's claim is not this agent's, even standing in its worktree (0100).
+		foreign := r.ownedByAnother(item.Owner)
+		if item.Mine = r.Mine(f.ID) && !foreign; item.Mine {
 			plan.Claiming = f.ID
 			item.Branch = r.HeadBranch()
+		} else if foreign && plan.Claiming == f.ID {
+			plan.Claiming = ""
 		}
 		if path := r.claimWorktrees[item.Branch]; path != "" {
 			if rel, err := filepath.Rel(r.Root, path); err == nil {
@@ -292,9 +299,6 @@ func Survey(r *Repo) Plan {
 		}
 		if claim != "" {
 			item.Published, item.PublishedUnavailable = r.published(item.Branch, f)
-		}
-		if claim != "" {
-			item.Owner = r.ClaimOwner(f, claim)
 		}
 		// Both are "cannot start yet, and here is why", reported the same way. A
 		// question comes first because a human already has to answer it, so the
