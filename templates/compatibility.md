@@ -133,10 +133,13 @@ Stable codes, for callers that act differently on them:
 | `stale_checkout` | this trunk checkout differs from the published trunk; update it, then retry |
 | `remote_unreachable` | the remote did not answer; retry when it does |
 | `publication_unconfirmed` | a push was sent and its outcome is unknown; retry from this clone to reconcile |
+| `not_owner` | the claim records a different `KIT_ACTOR`; choose other work, and never write to it |
 | `other` | anything else; `fix` is human-readable and not an interface |
 
 New codes may be added; treat an unknown code as `other`. `recovered` is a claim this
-clone already held from an earlier attempt.
+clone already held from an earlier attempt, or one whose `KIT_ACTOR` owner resumed it from
+another clone. `kit next --json` items with a claim carry `owner`, the actor recorded at
+acquisition, absent when none was. Actors are described in `kit help dispatch`.
 
 ## Release boundary
 

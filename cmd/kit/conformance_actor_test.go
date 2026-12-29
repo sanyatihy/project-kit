@@ -200,3 +200,55 @@ func TestAClaimMadeWithoutAnActorStaysWithItsClone(t *testing.T) {
 		t.Error("a refused adoption left local state")
 	}
 }
+
+func TestKitWritesOnAClaimRefuseAnyOtherActor(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.runAs("worker-1", "claim", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.write("docs/features/0007-widget.md", strings.Replace(w.read("docs/features/0007-widget.md"), "- [ ] Build it", "- [x] Build it", 1))
+	w.commitAll("Build it")
+	head := w.gitOut(nil, "rev-parse", "HEAD")
+
+	a.runAs("worker-2", "release", "0007").fails(2).errHas("only its owner may release", "worker-1")
+	w.runAs("worker-2", "pause", "not mine").fails(2).errHas("only its owner may pause", "worker-1")
+	w.runAs("worker-2", "submit", "0007").fails(2).errHas("only its owner may submit", "worker-1")
+	got := failedFinish(w.runAs("worker-2", "finish", "--json", "--", "true"))
+	if got["code"] != "not_owner" || got["publication"] != "not_attempted" || got["candidate"] != head {
+		t.Errorf("another actor's finish reads %v", got)
+	}
+	if now := w.gitOut(nil, "rev-parse", "HEAD"); now != head || hasRemoteBranchAt(t, w, "work/0007", head) {
+		t.Fatal("a refused write changed the claim")
+	}
+
+	// The owner, and an agent naming no actor, keep the rules each command already has.
+	w.run("pause", "checking unnamed agents keep today's rules").ok()
+	w.write("docs/features/0007-widget.md", strings.Replace(w.read("docs/features/0007-widget.md"), "- [x] Build it", "- [x] Build it\n- [x] Resume after the pause", 1))
+	w.commitAll("Resume after the pause")
+	w.runAs("worker-1", "finish", "--", "true").ok().has("published: true")
+}
+
+func TestKitWritesOnAClaimMadeWithoutAnActorKeepTodaysRules(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.run("claim", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.runAs("worker-2", "pause", "an older claim has no owner to check").ok()
+	a.runAs("worker-2", "release", "0007").fails(2).errHas("carries work")
+	w.write("docs/features/0007-widget.md", strings.Replace(w.read("docs/features/0007-widget.md"), "- [ ] Build it", "- [x] Build it", 1))
+	w.commitAll("Build it")
+	w.runAs("worker-2", "finish", "--", "true").ok().has("published: true")
+}
+
+// hasRemoteBranchAt reports whether the remote's branch points at rev.
+func hasRemoteBranchAt(t *testing.T, p *project, branch, rev string) bool {
+	t.Helper()
+	return strings.HasPrefix(p.gitOut(nil, "ls-remote", "--heads", "origin", branch), rev)
+}
+
+func TestTheHelpBindsTheOwnerCodeAndTellsOrchestratorsToNameAgents(t *testing.T) {
+	t.Parallel()
+	p := newProject(t)
+	p.run("help", "compatibility").ok().has("`not_owner`", "`owner`")
+	p.run("help", "dispatch").ok().has("KIT_ACTOR", "not_owner", "older claims")
+}

@@ -51,6 +51,9 @@ func Release(r *Repo, id string, discard bool) (*Released, error) {
 			"releasing it frees a feature another agent may be working on — leave it "+
 			"alone and ask its owner to release it", target.Name(), branch)
 	}
+	if err := r.refuseNotOwner(target, branch, "release"); err != nil {
+		return nil, err
+	}
 
 	remote, err := pickRemote(r)
 	if err != nil {

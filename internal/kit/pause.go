@@ -125,6 +125,9 @@ func Pause(r *Repo, why string, today time.Time) (*PauseResult, error) {
 	if terminal(target.Status) {
 		return nil, fmt.Errorf("%s is %s — finished work is not paused work", target.Name(), target.Status)
 	}
+	if err := r.refuseNotOwner(target, r.HeadBranch(), "pause"); err != nil {
+		return nil, err
+	}
 
 	res := &PauseResult{Doc: target.Rel, ID: id, Branch: r.HeadBranch(), Reason: why,
 		PRTitle: target.Title, Remains: target.OpenTasks()}

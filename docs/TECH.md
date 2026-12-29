@@ -326,6 +326,26 @@ belong to the agent runner, not kit.
   (`publicationError`), so a gate that moves HEAD still reports the commit it checked.
   Earlier failures report HEAD as `not_attempted`.
 
+## Actors
+
+- `KIT_ACTOR` names the agent (0100), self-asserted and checked only as one trailer line
+  with no surrounding space. Unset or empty, every rule below is skipped and a claim stays
+  bound to the clone. `internal/kit/owner.go` holds all of it.
+- The claim receipt, and the Submit that first commits a harvested doc, carry
+  `Kit-Actor: <name>`. The owner is read from the oldest receipt or `Submit <id>` on the
+  claim tip's first-parent line since the trunk, so a merged-in trunk lends no other
+  feature's receipt; failing that, this clone's own receipt if the tip contains it. A
+  checkpoint merge that puts the receipt on the trunk leaves other clones no owner to read.
+- A retried claim whose local receipt names another actor is `not_yours` with code
+  `not_owner`, before the receipt is reused. In a clone with no receipt, a remote claim
+  whose receipt names the caller is adopted: the branch is made at the remote tip (a local
+  branch must contain it), the receipt becomes this clone's `refs/kit/claims/<id>`, and
+  the claim resumes as `recovered`. A tip that cannot be fetched is `remote_unreachable`,
+  never `claimed`, so an owner is not told to abandon its own claim.
+- `pause`, `release`, `submit` and `finish` refuse `not_owner` (exit 2) when both the
+  caller and the claim name actors and they differ, after each command's own checks.
+- `next --json` items with a claim carry `owner` when one is recorded and readable.
+
 ## Verification and release
 
 ```sh

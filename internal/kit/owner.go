@@ -171,3 +171,19 @@ func (r *Repo) adoptOwnClaim(f *Feature, remote, actor string) (*Claimed, bool, 
 	res, err := r.finishClaim(branch, remote)
 	return res, true, err
 }
+
+// refuseNotOwner stops a kit write on a claim whose recorded owner is another actor.
+// A caller naming no actor, and a claim recording none, keep the rules each command
+// already has.
+func (r *Repo) refuseNotOwner(f *Feature, branch, verb string) error {
+	actor, err := Actor()
+	if err != nil || actor == "" {
+		return err
+	}
+	if owner := r.ClaimOwner(f, branch); owner != "" && owner != actor {
+		return coded(CodeNotOwner, fmt.Errorf("%s is claimed by %s for %s, and %s is %s — only its owner may %s it\n"+
+			"leave it to that agent; a worker that died is restarted under its own name",
+			f.Name(), branch, owner, ActorEnv, actor, verb))
+	}
+	return nil
+}

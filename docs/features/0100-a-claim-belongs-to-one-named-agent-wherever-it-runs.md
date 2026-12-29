@@ -48,6 +48,6 @@ machine cannot pick its own claim back up.
 - [x] claim and harvest commits carry `Kit-Actor:` when `KIT_ACTOR` is set, and `next --json` items carry `owner`
 - [x] a retried `start` recovers only for the owning actor, proven by two actors in one clone
 - [x] the owning actor recovers its claim from another clone, proven by a two-clone conformance test
-- [ ] kit writes on a claim refuse `not_owner` for any other actor, and unnamed actors and older claims keep today's rules
+- [x] kit writes on a claim refuse `not_owner` for any other actor, and unnamed actors and older claims keep today's rules
 
 ## Log
