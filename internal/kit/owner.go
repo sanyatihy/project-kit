@@ -125,3 +125,49 @@ func (r *Repo) refuseOtherActor(f *Feature, actor string) error {
 	}
 	return nil
 }
+
+// adoptOwnClaim resumes, from a clone holding no receipt, a claim whose receipt names the
+// caller: a worker restarted on another machine picks its claim back up. The branch and
+// worktree come from the remote tip, and the receipt found there becomes this clone's, so
+// every later command treats the claim as one this clone made. Anything else falls
+// through to the ordinary claim, which reports the branch as somebody else's.
+func (r *Repo) adoptOwnClaim(f *Feature, remote, actor string) (*Claimed, bool, error) {
+	if remote == "" || actor == "" || r.attempt(f.ID) != "" {
+		return nil, false, nil
+	}
+	branch := f.ClaimBranch()
+	tip, exists := r.remoteTip(remote, branch)
+	if !exists {
+		return nil, false, nil
+	}
+	if !r.hasObject(tip) {
+		// Unread, the owner is unknown, and reporting the claim as somebody else's would
+		// send its owner off its own work.
+		if _, err := r.gitRun("fetch", "--no-tags", remote, "refs/heads/"+branch); err != nil {
+			return nil, true, coded(CodeRemoteUnreachable, fmt.Errorf("%s could not be fetched to read its owner — retry kit start %s: %w", branch, f.ID, err))
+		}
+	}
+	receipt, subject, owner := r.claimCommit(f.ID, tip)
+	if owner != actor || !strings.HasPrefix(subject, claimSubject(f.ID)) {
+		return nil, false, nil
+	}
+	local := "refs/heads/" + branch
+	if r.hasRef(local) {
+		if !r.reaches(tip, local) {
+			return nil, true, fmt.Errorf("%s here is not ahead of %s/%s — preserve its work and reconcile it with the remote before resuming", branch, remote, branch)
+		}
+	} else if _, err := r.gitRun("branch", branch, tip); err != nil {
+		return nil, true, err
+	}
+	for _, claim := range r.Claims(f.ID) {
+		if claim != branch {
+			return nil, true, fmt.Errorf("%s also claims %s — settle the split claim before resuming", claim, f.ID)
+		}
+	}
+	if _, err := r.gitRun("update-ref", attemptRef(f.ID), receipt, ""); err != nil {
+		return nil, true, fmt.Errorf("another local claim attempt started — retry kit start %s: %w", f.ID, err)
+	}
+	r.trackOwnBranch(branch, remote)
+	res, err := r.finishClaim(branch, remote)
+	return res, true, err
+}

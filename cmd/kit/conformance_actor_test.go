@@ -147,3 +147,56 @@ func TestAClaimMadeWithoutAnActorRecoversForAnyAgentInItsClone(t *testing.T) {
 		t.Errorf("an older claim's clone-bound recovery reads %v", got)
 	}
 }
+
+func TestTheOwningActorRecoversItsClaimFromAnotherClone(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+	a.runAs("worker-1", "claim", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.write("progress.txt", "half done\n")
+	w.commitAll("Half of the widget")
+	w.git("push", "-q", "origin", "HEAD")
+
+	// Another actor, and an unnamed agent, still meet somebody else's claim there.
+	if got := startAs(b, "worker-2", 1, "0007"); got["outcome"] != "not_yours" || got["code"] != "claimed" {
+		t.Errorf("another actor in another clone reads %v", got)
+	}
+	if got := startAs(b, "", 1, "0007"); got["outcome"] != "not_yours" || got["code"] != "claimed" {
+		t.Errorf("an unnamed agent in another clone reads %v", got)
+	}
+
+	// The same actor restarted on another machine resumes from the remote tip.
+	got := startAs(b, "worker-1", 0, "0007")
+	if got["outcome"] != "recovered" || got["checkout_ready"] != true || got["branch"] != "work/0007" {
+		t.Fatalf("the owner in another clone reads %v", got)
+	}
+	resumed := b.claimWorktree("work/0007")
+	if got["worktree"] != resumed.Root || resumed.read("progress.txt") != "half done\n" {
+		t.Fatalf("the resumed worktree is not the published claim: %v", got)
+	}
+	if merge := b.gitOut(nil, "config", "--get", "branch.work/0007.merge"); merge != "refs/heads/work/0007" {
+		t.Errorf("the resumed claim tracks %q, not itself", merge)
+	}
+	if got := startAs(b, "worker-1", 0, "0007"); got["outcome"] != "recovered" {
+		t.Errorf("a second retry in the new clone reads %v", got)
+	}
+	if owner, _ := ownerOf(t, resumed.plan("next", "--json"), "0007"); owner != "worker-1" {
+		t.Errorf("the resumed board reports owner %q", owner)
+	}
+	resumed.runAs("worker-1", "pause", "handing the rest to tomorrow").ok()
+	if !strings.HasPrefix(b.gitOut(nil, "ls-remote", "--heads", "origin", "work/0007"), resumed.gitOut(nil, "rev-parse", "HEAD")) {
+		t.Error("the resumed claim could not publish its work")
+	}
+}
+
+func TestAClaimMadeWithoutAnActorStaysWithItsClone(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+	a.run("claim", "0007").ok()
+	if got := startAs(b, "worker-1", 1, "0007"); got["outcome"] != "not_yours" || got["code"] != "claimed" {
+		t.Errorf("an actor adopting an unnamed claim reads %v", got)
+	}
+	if b.resolves("refs/heads/work/0007") || b.resolves("refs/kit/claims/0007") {
+		t.Error("a refused adoption left local state")
+	}
+}

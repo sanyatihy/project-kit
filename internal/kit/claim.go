@@ -147,6 +147,12 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 		}
 		return res, err
 	}
+	if res, handled, err := r.adoptOwnClaim(target, remote, actor); handled {
+		if res != nil {
+			res.Recovered = true
+		}
+		return res, err
+	}
 	if !r.HasHistory() {
 		return nil, fmt.Errorf("this project has no commits, so a branch has nothing " +
 			"to point at — commit first, then claim")
