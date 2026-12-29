@@ -108,7 +108,7 @@ func (r *Repo) resumeClaim(f *Feature, remote, actor string) (*Claimed, bool, er
 		if owner != actor {
 			return nil, true, coded(CodeNotOwner, &NotYours{
 				fmt.Sprintf("%s/%s is no longer this claim: it records %q, and %s is %s", remote, branch, owner, ActorEnv, actor),
-				"run kit next and choose other work; preserve anything only this clone has before releasing it"})
+				leaveIt(owner) + "\n  preserve anything only this clone has, then run kit next and choose other work"})
 		}
 		if err := r.behindRemote(f, remote, tip); err != nil {
 			return nil, true, err

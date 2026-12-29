@@ -77,7 +77,7 @@ type receipt struct{ sha, subject, owner string }
 // or a shallow history that may end before the receipt — which is never the same as none.
 func (r *Repo) receiptAt(id, rev string) (rc receipt, found bool, err error) {
 	if rev == "" || !r.hasObject(rev) {
-		return receipt{}, false, fmt.Errorf("the claim's tip is not in this clone, so its owner is unknown — run git fetch, then retry")
+		return receipt{}, false, fmt.Errorf("the claim's tip is not in this clone, so its owner is unknown — run git fetch, then retry; %s", keepActor)
 	}
 	ranges := []string{rev}
 	if trunk := r.trunkRef(); trunk != "" {
@@ -101,7 +101,7 @@ func (r *Repo) receiptAt(id, rev string) (rc receipt, found bool, err error) {
 		}
 	}
 	if strings.TrimSpace(r.git("rev-parse", "--is-shallow-repository")) == "true" {
-		return receipt{}, false, fmt.Errorf("this clone is shallow and the history it has holds no receipt for %s, so the claim's owner is unknown — run git fetch --unshallow, then retry", id)
+		return receipt{}, false, fmt.Errorf("this clone is shallow and the history it has holds no receipt for %s, so the claim's owner is unknown — run git fetch --unshallow, then retry; %s", id, keepActor)
 	}
 	return receipt{}, false, nil
 }
@@ -120,6 +120,21 @@ func claimSubject(id string) string { return "Kit claim " + id + " " }
 func (r *Repo) ClaimOwner(f *Feature, branch string) string {
 	owner, _ := r.ownerAt(f.ID, r.claimProgressRev(branch))
 	return owner
+}
+
+// keepActor is said wherever an agent meets a claim it may not act on: the name is the
+// one whoever started the agent gave it.
+const keepActor = "never change " + ActorEnv + " to get past this — it is set by whoever started you"
+
+// leaveIt tells the agent meeting another's claim to leave it, and leaves a dead owner to
+// the orchestrator that runs it.
+func leaveIt(owner string) string {
+	who := owner + "'s"
+	if owner == "" {
+		who = "an agent's that named no " + ActorEnv
+	}
+	return "leave it — the claim is " + who + "; never change " + ActorEnv + " to take it over.\n" +
+		"  If that agent died, restarting it under its own name is the orchestrator's job, not yours"
 }
 
 // ownerRefusal is the one ownership decision: nil when the caller may treat a claim as its
@@ -176,7 +191,7 @@ func (r *Repo) checkReceipt(f *Feature, attempt, actor string) (bool, error) {
 	if ownerRefusal(actor, owner, nil) != nil {
 		return false, coded(CodeNotOwner, &NotYours{
 			fmt.Sprintf("%s is claimed by %s for %s, and %s is %s", f.Name(), f.ClaimBranch(), owner, ActorEnv, actor),
-			"run kit next and choose other work — the claim is that agent's, even in this clone"})
+			leaveIt(owner) + "\n  run kit next and choose other work"})
 	}
 	return owner == actor, nil
 }
@@ -186,14 +201,14 @@ func (r *Repo) checkReceipt(f *Feature, attempt, actor string) (bool, error) {
 // cannot be read is remote_unreachable: unknown ownership is never read as none.
 func (r *Repo) remoteOwner(f *Feature, remote, branch string) (owner, tip string, exists bool, err error) {
 	if _, ok := r.remoteHeads(); !ok {
-		return "", "", false, coded(CodeRemoteUnreachable, fmt.Errorf("the remote did not answer, so who owns %s is unknown — retry when it does", branch))
+		return "", "", false, coded(CodeRemoteUnreachable, fmt.Errorf("the remote did not answer, so who owns %s is unknown — retry when it does; %s", branch, keepActor))
 	}
 	if tip, exists = r.remoteTip(remote, branch); !exists {
 		return "", "", false, nil
 	}
 	if !r.hasObject(tip) {
 		if _, ferr := r.gitRun("fetch", "--no-tags", remote, "refs/heads/"+branch); ferr != nil || !r.hasObject(tip) {
-			return "", tip, true, coded(CodeRemoteUnreachable, fmt.Errorf("%s/%s could not be fetched to read its owner — retry when the remote answers: %v", remote, branch, ferr))
+			return "", tip, true, coded(CodeRemoteUnreachable, fmt.Errorf("%s/%s could not be fetched to read its owner — retry when the remote answers; %s: %v", remote, branch, keepActor, ferr))
 		}
 	}
 	if owner, err = r.ownerAt(f.ID, tip); err != nil {
@@ -300,9 +315,11 @@ func (r *Repo) refuseNotOwner(f *Feature, branch, verb string) error {
 	}
 	for _, read := range readings {
 		if refusal := ownerRefusal(actor, read.owner, read.unknown); refusal != nil {
-			return fmt.Errorf("%s is claimed by %s and only its owner may %s it: %w\n"+
-				"leave it to that agent; a worker that died is restarted under its own name",
-				f.Name(), branch, verb, refusal)
+			if read.unknown != nil {
+				return fmt.Errorf("%s is claimed by %s and only its owner may %s it, which is unknown here: %w", f.Name(), branch, verb, refusal)
+			}
+			return fmt.Errorf("%s is claimed by %s and only its owner may %s it: %w\n%s",
+				f.Name(), branch, verb, refusal, leaveIt(read.owner))
 		}
 	}
 	return nil

@@ -136,7 +136,10 @@ func TestTwoActorsInOneCloneRecoverOnlyTheirOwnClaim(t *testing.T) {
 	if got["outcome"] != "not_yours" || got["code"] != "not_owner" || got["worktree"] != "" || got["checkout_ready"] != false {
 		t.Errorf("another actor in the same clone reads %v", got)
 	}
-	a.runAs("worker-2", "claim", "0007").fails(1).errHas("not claimed", "worker-1")
+	a.runAs("worker-2", "claim", "0007").fails(1).errHas("not claimed", "leave it — the claim is worker-1's", "never change KIT_ACTOR", "orchestrator's job")
+	if fix, _ := got["fix"].(string); !strings.Contains(fix, "never change KIT_ACTOR to take it over") {
+		t.Errorf("the start refusal does not tell the agent to leave the claim: %q", fix)
+	}
 
 	if got := startAs(a, "worker-1", 0, "0007"); got["outcome"] != "recovered" || got["checkout_ready"] != true {
 		t.Errorf("the owner's retry reads %v", got)
@@ -218,7 +221,7 @@ func TestKitWritesOnAClaimRefuseAnyOtherActor(t *testing.T) {
 	w.commitAll("Build it")
 	head := w.gitOut(nil, "rev-parse", "HEAD")
 
-	a.runAs("worker-2", "release", "0007").fails(2).errHas("only its owner may release", "worker-1")
+	a.runAs("worker-2", "release", "0007").fails(2).errHas("only its owner may release", "leave it — the claim is worker-1's", "never change KIT_ACTOR to take it over", "orchestrator's job")
 	w.runAs("worker-2", "pause", "not mine").fails(2).errHas("only its owner may pause", "worker-1")
 	w.runAs("worker-2", "submit", "0007").fails(2).errHas("only its owner may submit", "worker-1")
 	got := failedFinish(w.runAs("worker-2", "finish", "--json", "--", "true"))
@@ -301,7 +304,8 @@ func TestAStaleCloneCannotRecoverOrReleaseAClaimRetakenSince(t *testing.T) {
 	bob := b.gitOut(nil, "ls-remote", "--heads", "origin", "work/0007")
 
 	// Alice's first clone never fetched any of that.
-	if got := startAs(a, "worker-1", 1, "0007"); got["outcome"] != "not_yours" || got["code"] != "not_owner" {
+	if got := startAs(a, "worker-1", 1, "0007"); got["outcome"] != "not_yours" || got["code"] != "not_owner" ||
+		!strings.Contains(got["fix"].(string), "leave it — the claim is worker-2's") {
 		t.Errorf("Alice's stale receipt reads %v", got)
 	}
 	a.runAs("worker-1", "release", "0007", "--discard").fails(2).errHas("only its owner may release", "worker-2")
@@ -417,7 +421,7 @@ func TestAShallowCloneDoesNotReadAClaimAsUnnamed(t *testing.T) {
 	gitIn(t, filepath.Dir(dir), "clone", "-q", "--depth", "1", "--no-single-branch", "file://"+origin, dir)
 	c := projectAt(t, dir)
 	for _, actor := range []string{"worker-1", "worker-2"} {
-		c.runAs(actor, "start", "0007", "--json").fails(2).has("fetch --unshallow")
+		c.runAs(actor, "start", "0007", "--json").fails(2).has("fetch --unshallow", "never change KIT_ACTOR")
 	}
 	if c.resolves("refs/heads/work/0007") || c.resolves("refs/kit/claims/0007") {
 		t.Fatal("an unknown owner left a claim here")

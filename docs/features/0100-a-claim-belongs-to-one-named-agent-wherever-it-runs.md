@@ -53,6 +53,7 @@ machine cannot pick its own claim back up.
 - [x] review: a claim checkpoint-merged into the trunk keeps its owner in every clone
 - [x] review: `next` never reports another actor's claim as the reader's
 - [x] review: one ownership decision reads the owner from the claim's whole ancestry whatever the config, treats an unfetched or shallow owner as unknown, decides every board section, and a release checks every copy it would delete
+- [x] review: a refusal over another actor's claim, or an unknown owner, tells the agent to leave it and never change `KIT_ACTOR`, and leaves restarting a dead owner to the orchestrator
 
 ## Log
 
