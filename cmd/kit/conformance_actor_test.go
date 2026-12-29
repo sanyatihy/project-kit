@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os/exec"
 	"strings"
@@ -101,5 +102,48 @@ func TestAnActorThatCannotBeOneTrailerLineIsRefused(t *testing.T) {
 	a.runAs(" padded", "claim", "0007").fails(2).errHas("KIT_ACTOR")
 	if a.resolves("refs/kit/claims/0007") {
 		t.Fatal("a refused actor left a claim attempt")
+	}
+}
+
+// startAs runs `kit start <id> --json` under an actor and returns its object.
+func startAs(p *project, actor string, want int, id string) map[string]any {
+	p.t.Helper()
+	r := p.runAs(actor, "start", id, "--json").fails(want)
+	var out map[string]any
+	if err := json.Unmarshal([]byte(r.Stdout), &out); err != nil {
+		p.t.Fatalf("%s emitted invalid JSON: %v\n%s", r.cmd(), err, r.Stdout)
+	}
+	return out
+}
+
+func TestTwoActorsInOneCloneRecoverOnlyTheirOwnClaim(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	if got := startAs(a, "worker-1", 0, "0007"); got["outcome"] != "won" {
+		t.Fatalf("the first actor did not win: %v", got)
+	}
+
+	// The second agent in the same clone shares the receipt, and is still not the owner.
+	got := startAs(a, "worker-2", 1, "0007")
+	if got["outcome"] != "not_yours" || got["code"] != "not_owner" || got["worktree"] != "" || got["checkout_ready"] != false {
+		t.Errorf("another actor in the same clone reads %v", got)
+	}
+	a.runAs("worker-2", "claim", "0007").fails(1).errHas("not claimed", "worker-1")
+
+	if got := startAs(a, "worker-1", 0, "0007"); got["outcome"] != "recovered" || got["checkout_ready"] != true {
+		t.Errorf("the owner's retry reads %v", got)
+	}
+	// No actor named keeps recovery bound to the clone, as before actors existed.
+	if got := startAs(a, "", 0, "0007"); got["outcome"] != "recovered" {
+		t.Errorf("an unnamed retry reads %v", got)
+	}
+}
+
+func TestAClaimMadeWithoutAnActorRecoversForAnyAgentInItsClone(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.run("claim", "0007").ok()
+	if got := startAs(a, "worker-2", 0, "0007"); got["outcome"] != "recovered" {
+		t.Errorf("an older claim's clone-bound recovery reads %v", got)
 	}
 }

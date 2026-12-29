@@ -105,3 +105,23 @@ func (r *Repo) ClaimOwner(f *Feature, branch string) string {
 	}
 	return ""
 }
+
+// refuseOtherActor stops a retried claim in a clone whose receipt names another actor:
+// the receipt is shared by every agent in the clone, so without this the second agent is
+// told the claim is its own and walks into the first one's worktree. A receipt naming no
+// actor, or a caller naming none, keeps recovery bound to the clone.
+func (r *Repo) refuseOtherActor(f *Feature, actor string) error {
+	if actor == "" {
+		return nil
+	}
+	attempt := r.attempt(f.ID)
+	if attempt == "" {
+		return nil
+	}
+	if owner := r.actorOn(attempt); owner != "" && owner != actor {
+		return coded(CodeNotOwner, &NotYours{
+			fmt.Sprintf("%s is claimed by %s for %s, and %s is %s", f.Name(), f.ClaimBranch(), owner, ActorEnv, actor),
+			"run kit next and choose other work — the claim is that agent's, even in this clone"})
+	}
+	return nil
+}

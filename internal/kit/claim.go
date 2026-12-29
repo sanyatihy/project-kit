@@ -138,6 +138,9 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := r.refuseOtherActor(target, actor); err != nil {
+		return nil, err
+	}
 	if res, handled, err := r.resumeClaim(target, remote); handled {
 		if res != nil {
 			res.Recovered = true
