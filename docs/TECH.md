@@ -326,6 +326,32 @@ belong to the agent runner, not kit.
   (`publicationError`), so a gate that moves HEAD still reports the commit it checked.
   Earlier failures report HEAD as `not_attempted`.
 
+## Roles and policy
+
+- `docs/POLICY.md` is read from the trunk as this clone last fetched it —
+  `refs/remotes/<remote>/<trunk>`, else the local trunk — never HEAD or the working tree,
+  and with no network call, so a gate adds no round trip and an unreachable remote fails
+  nothing. A merged change reaches a clone at its next fetch. No trunk, or no file on it,
+  is no policy: no gate, `KIT_ROLE` unread, review unreported.
+- The format is strict: `key: value` lines, blank lines and `#` headings ignored, and
+  `review slots` (a whole number of at least 1, default 3) the only key. An unknown or
+  duplicate key, a malformed value, or an entry that is not a regular file is
+  `policy_invalid`, which refuses every gated command until a reviewed merge repairs it.
+- `roleTable` in `internal/kit/policy.go` is the one table of gated operations and the
+  role each needs. `gateCommand` in `cmd/kit/policy.go` is the one caller: it runs in the
+  dispatcher before any command, classifies `start` by its flags, skips `--help`, and
+  answers in JSON for `start <id> --json` and `finish --json`. With a policy, an unset
+  `KIT_ROLE` is a worker and an unknown value is `role_refused` everywhere. Both codes live
+  in policy.go, not outcome.go, and both exit 2.
+- The review cap is advice. `next` adds `review: {slots, awaiting, state}` when a policy
+  exists, `state` being room, full or unknown; unknown when offline, the remote did not
+  answer or the policy is invalid, never room. Only a board whose action would be `start`
+  is turned into `wait`; claimed work is never told to stop. `start` warns on stderr,
+  which costs one more remote listing only when a policy exists.
+- `init` writes the policy only when `docs/features` did not exist before it ran, so a
+  re-run never imposes a gate nobody reviewed. The conformance harness's `run` sets
+  `KIT_ROLE=lead`, because most fixtures commit what init wrote; role tests use `runAs`.
+
 ## Verification and release
 
 ```sh

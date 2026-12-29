@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -32,6 +33,15 @@ func policyOnTrunk(p *project, content string) {
 	p.t.Helper()
 	p.write("docs/POLICY.md", content)
 	p.commitAll("Approve the policy")
+	p.git("push", "-q", "origin", "HEAD:refs/heads/main")
+}
+
+// withoutPolicy takes the policy `kit init` wrote off the published trunk: a project from
+// before 0098, which has never merged one.
+func withoutPolicy(p *project) {
+	p.t.Helper()
+	p.git("rm", "-q", "docs/POLICY.md")
+	p.commitAll("No policy")
 	p.git("push", "-q", "origin", "HEAD:refs/heads/main")
 }
 
@@ -68,6 +78,7 @@ func TestAnInvalidTrunkPolicyRefusesRoleGatedWrites(t *testing.T) {
 func TestAnUnreadableTrunkPolicyRefusesRoleGatedWrites(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
+	a.git("rm", "-q", "docs/POLICY.md")
 	a.write("docs/POLICY.md/README.md", "a directory, not a policy\n")
 	a.commitAll("Not a file")
 	a.git("push", "-q", "origin", "HEAD:refs/heads/main")
@@ -77,7 +88,10 @@ func TestAnUnreadableTrunkPolicyRefusesRoleGatedWrites(t *testing.T) {
 func TestOnlyTheTrunkCopyOfThePolicyCounts(t *testing.T) {
 	t.Parallel()
 	// A branch's broken copy changes nothing while the trunk has none.
-	a, b := twoAgents(t)
+	a, _ := twoAgents(t)
+	withoutPolicy(a)
+	b := projectAt(t, a.path("../b2"))
+	gitIn(t, a.path(".."), "clone", "-q", a.path("../origin.git"), b.Root)
 	b.git("switch", "-q", "-c", "scratch")
 	b.write("docs/POLICY.md", "claim cap: 1\n")
 	b.commitAll("A branch copy")
@@ -117,7 +131,7 @@ func TestOneTableGatesOperationsByRole(t *testing.T) {
 			a.runAs(env, args...).fails(2).errHas("role_refused", "role worker may not run kit "+args[0], "lead work")
 		}
 	}
-	a.run("new", "Eighth").fails(2).errHas("KIT_ROLE is unset, so this actor is a worker", "KIT_ROLE=lead")
+	a.runAs(nil, "new", "Eighth").fails(2).errHas("KIT_ROLE is unset, so this actor is a worker", "KIT_ROLE=lead")
 	if a.gitOut(nil, "rev-parse", "HEAD") != head || a.exists("docs/features/0008-eighth.md") || len(a.branches()) != 1 {
 		t.Fatal("a refused operation changed the project")
 	}
@@ -129,15 +143,16 @@ func TestOneTableGatesOperationsByRole(t *testing.T) {
 	}
 
 	// A worker claims and builds; a lead may also plan.
-	a.run("start", "0007").ok()
+	a.runAs(nil, "start", "0007").ok()
 	a.runAs([]string{"KIT_ROLE=lead"}, "new", "Eighth").ok()
 	a.runAs([]string{"KIT_ROLE=lead"}, "start", "--plan", "next round").ok()
-	a.run("start", "--work", "Small fix").ok()
+	a.runAs([]string{"KIT_ROLE=worker"}, "start", "--work", "Small fix").ok()
 }
 
 func TestNoPolicyOnTheTrunkMeansNoGate(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
+	withoutPolicy(a)
 	// Only a working-tree copy, which is not the trunk's.
 	a.write("docs/POLICY.md", "review slots: 3\n")
 	a.runAs([]string{"KIT_ROLE=worker"}, "new", "Eighth").ok()
@@ -196,8 +211,53 @@ func TestAnUnreadableReviewQueueIsUnknownNotRoom(t *testing.T) {
 
 	// No policy on the trunk: no review line, as before.
 	b, _ := twoAgents(t)
+	withoutPolicy(b)
 	if plan := b.plan("next", "--json"); plan.Review != nil {
 		t.Fatalf("review without a policy = %+v", plan.Review)
 	}
 	b.run("next").ok().lacks("review:")
+}
+
+func TestInitWritesThePolicyForANewProjectOnly(t *testing.T) {
+	t.Parallel()
+	p := newProject(t)
+	p.run("init").ok().has("created    docs/POLICY.md")
+	if got := p.read("docs/POLICY.md"); !strings.Contains(got, "review slots: 3\n") {
+		t.Fatalf("default policy:\n%s", got)
+	}
+	// Re-running init on the project it created keeps the file.
+	p.write("docs/POLICY.md", "review slots: 5\n")
+	p.run("init").ok()
+	if p.read("docs/POLICY.md") != "review slots: 5\n" {
+		t.Fatal("init rewrote the policy")
+	}
+
+	// An existing project opts in by merging the file; init never adds it.
+	q := newProject(t)
+	q.run("init").ok()
+	if err := os.Remove(q.path("docs/POLICY.md")); err != nil {
+		t.Fatal(err)
+	}
+	q.run("init").ok().lacks("POLICY.md")
+	if q.exists("docs/POLICY.md") {
+		t.Fatal("init wrote a policy into an existing project")
+	}
+}
+
+func TestTheDefaultPolicyIsValidAndGatesOnceMerged(t *testing.T) {
+	t.Parallel()
+	// twoAgents commits what kit init wrote, so the trunk carries the default policy.
+	a, _ := twoAgents(t)
+	if plan := a.plan("next", "--json"); plan.Review == nil || plan.Review.Slots != 3 || plan.Review.State != "room" {
+		t.Fatalf("default review = %+v", plan.Review)
+	}
+	a.runAs(nil, "new", "Eighth").fails(2).errHas("role_refused")
+}
+
+func TestHelpPolicyDocumentsRolesTheCapAndTheForge(t *testing.T) {
+	t.Parallel()
+	p := newProject(t)
+	p.run("help", "policy").ok().has("KIT_ROLE", "worker", "lead", "unset", "review slots",
+		"role_refused", "policy_invalid", "CODEOWNERS", "trunk")
+	p.run("help").ok().has("kit help policy")
 }
