@@ -27,7 +27,7 @@ One `key: value` line per setting. Blank lines and `#` headings are ignored.
 
     review slots: 3
 
-`review slots` is the only key: a whole number of at least 1, and 3 when absent. An
+`review slots` is the only key: a whole number from 1 to 999999, and 3 when absent. An
 unknown or duplicate key, a malformed value, or a trunk copy that is not a readable regular
 file refuses every gated command with `policy_invalid` until a human repairs the file
 through a reviewed merge. Kit never edits it.
@@ -39,7 +39,9 @@ instead of starting work (`action.kind` is `wait`, `review.state` is `full`), an
 `kit start` warns on stderr. It is advice: kit refuses nothing over it, and the
 orchestrator that opens pull requests admits them. When the queue cannot be read —
 offline, a remote that did not answer, an invalid policy — `review.state` is `unknown`,
-never `room`. Work already claimed is never told to stop.
+never `room`. The count reads each claim's published tip, finding the doc by id, so local
+work never changes it; a claim whose tip is not fetched, or that carries no single doc for
+its id, makes the state `unknown` until a fetch. Work already claimed is never told to stop.
 
 ## Where kit reads it
 

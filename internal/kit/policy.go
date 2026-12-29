@@ -92,7 +92,7 @@ func ParsePolicy(text string) (*Policy, error) {
 		case key != "review slots":
 			return nil, fmt.Errorf("line %d has unknown key %q; the only key is `review slots`", i+1, key)
 		case !slotsRe.MatchString(value):
-			return nil, fmt.Errorf("line %d: review slots must be a whole number of at least 1, not %q", i+1, value)
+			return nil, fmt.Errorf("line %d: review slots must be a whole number from 1 to 999999, not %q", i+1, value)
 		}
 		seen[key] = true
 		policy.ReviewSlots, _ = strconv.Atoi(value)
@@ -278,12 +278,12 @@ func (c *ReviewCap) Advice() string {
 
 // reviewCap measures awaiting submissions against the trunk's policy, and is nil when the
 // trunk carries no policy. A queue that could not be read is unknown, never room.
-func reviewCap(r *Repo, awaiting int) *ReviewCap {
+func reviewCap(r *Repo) *ReviewCap {
 	policy, err := r.TrunkPolicy()
 	if policy == nil && err == nil {
 		return nil
 	}
-	c := &ReviewCap{Awaiting: awaiting, State: ReviewRoom}
+	c := &ReviewCap{State: ReviewRoom}
 	if policy != nil {
 		c.Slots = policy.ReviewSlots
 	}
@@ -295,19 +295,69 @@ func reviewCap(r *Repo, awaiting int) *ReviewCap {
 		c.State, c.Why = ReviewUnknown, "offline, so the submissions awaiting review were not read"
 	case !answered && len(r.remotes()) > 0:
 		c.State, c.Why = ReviewUnknown, "the remote did not answer, so the submissions awaiting review are unknown"
-	case awaiting >= c.Slots:
-		c.State = ReviewFull
+	default:
+		if c.Awaiting, c.Why = r.publishedReviews(); c.Why != "" {
+			c.State = ReviewUnknown
+		} else if c.Awaiting >= c.Slots {
+			c.State = ReviewFull
+		}
 	}
 	return c
+}
+
+// publishedReviews counts the submissions awaiting review for the cap: every remote
+// branch citing an unintegrated feature, read at its published tip, whose copy of the
+// doc — found by id, since a claim may rename it — says Submitted and which the trunk
+// does not reach. Local work never enters it. why names what could not be read, and the
+// count is then not to be trusted; an unfetched trunk only over-counts, which is safe.
+// With no remote, local state is the whole truth and the board's answer stands.
+func (r *Repo) publishedReviews() (count int, why string) {
+	if len(r.remotes()) == 0 {
+		return len(r.AwaitingReview()), ""
+	}
+	remote, err := pickRemote(r)
+	if err != nil {
+		return 0, err.Error()
+	}
+	heads, _ := r.remoteHeads()
+	trunk := r.integrationRef()
+	for _, f := range r.reviewFeatures(heads) {
+		if f.ID == "" || IsSubmitted(r.integratedStatuses()[f.Rel]) {
+			continue
+		}
+		for _, name := range heads {
+			if r.isTrunk(name) || !mentionsAny(name, claimIDs(f)) {
+				continue
+			}
+			tip, ok := r.remoteTip(remote, name)
+			if !ok {
+				continue
+			}
+			if r.commitDate(tip).IsZero() {
+				return 0, name + " is not fetched, so whether it awaits review is unknown — run git fetch"
+			}
+			doc, ok := r.tipDoc(tip, f)
+			if !ok {
+				return 0, name + " carries no single doc for " + f.ID + ", so whether it awaits review is unknown"
+			}
+			raw, err := r.gitRun("show", tip+":"+doc)
+			if err != nil {
+				return 0, "cannot read " + doc + " on " + name + ": " + err.Error()
+			}
+			fields, _ := ParseFrontmatter(Normalise(raw))
+			if IsSubmitted(fields["status"]) && (trunk == "" || !r.reaches(tip, trunk)) {
+				count++
+				break
+			}
+		}
+	}
+	return count, ""
 }
 
 // ReviewState is the review queue against the trunk's policy, for a command about to
 // start work; nil when the trunk carries no policy.
 func ReviewState(r *Repo) *ReviewCap {
-	if policy, err := r.TrunkPolicy(); policy == nil && err == nil {
-		return nil
-	}
-	return reviewCap(r, len(r.AwaitingReview()))
+	return reviewCap(r)
 }
 
 // ReviewFull reports whether the policy's review slots are all taken.
@@ -317,7 +367,7 @@ func (p Plan) ReviewFull() bool { return p.Review != nil && p.Review.State == Re
 // reader start new work, says wait instead while review is full, or says that whether it
 // has room is unknown. Work already claimed is never told to stop.
 func (p *Plan) adviseReview(r *Repo) {
-	p.Review = reviewCap(r, len(p.AwaitingReview))
+	p.Review = reviewCap(r)
 	if p.Review == nil || p.Action == nil || p.Action.Kind != "start" {
 		return
 	}

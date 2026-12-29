@@ -321,3 +321,42 @@ func TestABrokenRefElsewhereKeepsTheGateShut(t *testing.T) {
 	a.write(".git/refs/heads/zz", "1234567890123456789012345678901234567890\n")
 	a.runAs(nil, "new", "Eighth").fails(2).errHas("role_refused")
 }
+
+func TestTheReviewCapCountsPublishedTipsByID(t *testing.T) {
+	t.Parallel()
+	// A submission whose branch renamed its doc still counts.
+	a, _ := twoAgents(t)
+	policyOnTrunk(a, "review slots: 1\n")
+	a.run("claim", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.git("mv", "docs/features/0007-widget.md", "docs/features/0007-renamed.md")
+	feature(w, "0007", "renamed", "A widget", "Submitted", "- [x] Build it")
+	w.commitAll("build, rename and submit")
+	w.git("push", "-q", "origin", "HEAD:refs/heads/work/0007")
+	if plan := a.plan("next", "--json"); plan.Review == nil || plan.Review.Awaiting != 1 || plan.Review.State != "full" {
+		t.Fatalf("renamed submission: review = %+v", plan.Review)
+	}
+
+	// A local, unpushed Draft edit does not hide the published submission.
+	feature(w, "0007", "renamed", "A widget", "Draft", "- [x] Build it")
+	w.commitAll("back to draft, unpushed")
+	if plan := w.plan("next", "--json"); plan.Review == nil || plan.Review.Awaiting != 1 || plan.Review.State != "full" {
+		t.Fatalf("unpushed draft: review = %+v", plan.Review)
+	}
+}
+
+func TestAnUnfetchedClaimMakesTheReviewCapUnknown(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+	policyOnTrunk(a, "review slots: 3\n")
+	b.git("pull", "-q")
+	a.run("claim", "0007").ok()
+	plan := b.plan("next", "--json")
+	if plan.Review == nil || plan.Review.State != "unknown" || !strings.Contains(plan.Review.Why, "not fetched") {
+		t.Fatalf("unfetched claim: review = %+v", plan.Review)
+	}
+	b.git("fetch", "-q")
+	if plan := b.plan("next", "--json"); plan.Review == nil || plan.Review.State != "room" {
+		t.Fatalf("after fetch: review = %+v", plan.Review)
+	}
+}

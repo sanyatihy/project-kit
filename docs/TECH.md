@@ -340,7 +340,7 @@ belong to the agent runner, not kit.
 - The gate is skipped only when the command's own flag parse would print help, so
   `--help` as a flag's value or after `--` is gated.
 - The format is strict: `key: value` lines, blank lines and `#` headings ignored, and
-  `review slots` (a whole number of at least 1, default 3) the only key. An unknown or
+  `review slots` (a whole number from 1 to 999999, default 3) the only key. An unknown or
   duplicate key, a malformed value, or an entry that is not a regular file is
   `policy_invalid`, which refuses every gated command until a reviewed merge repairs it.
 - `roleTable` in `internal/kit/policy.go` is the one table of gated operations and the
@@ -351,7 +351,11 @@ belong to the agent runner, not kit.
   in policy.go, not outcome.go, and both exit 2.
 - The review cap is advice. `next` adds `review: {slots, awaiting, state}` when a policy
   exists, `state` being room, full or unknown; unknown when offline, the remote did not
-  answer or the policy is invalid, never room. Only a board whose action would be `start`
+  answer or the policy is invalid, never room. The count is its own read, not the board's:
+  each remote branch citing an unintegrated feature, at its published tip, with the doc
+  found by id (`tipDoc`), Submitted and not reached by the trunk. An unfetched tip or no
+  single doc for the id is unknown; an unfetched trunk merge only over-counts. With no
+  remote, the board's local list is the count. Only a board whose action would be `start`
   is turned into `wait`; claimed work is never told to stop. `start` warns on stderr,
   which costs one more remote listing only when a policy exists.
 - `init` writes the policy only when `docs/features` did not exist before it ran, so a
