@@ -51,7 +51,7 @@ agents cannot rewrite.
 ## Tasks
 
 - [x] `docs/POLICY.md` is parsed strictly from the trunk, and an invalid or unreadable copy refuses role-gated writes with a code
-- [ ] one table gates operations by role, an unset role is a worker, and no policy on the trunk means no gate
+- [x] one table gates operations by role, an unset role is a worker, and no policy on the trunk means no gate
 - [ ] a full or unreadable review queue makes `next` say wait or unknown, and `start` warns
 - [ ] `kit init` writes the policy for a new project only, and `kit help policy` documents roles, the cap and the forge settings that protect the file
 

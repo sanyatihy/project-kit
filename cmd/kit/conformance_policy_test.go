@@ -98,3 +98,48 @@ func TestAValidTrunkPolicyLetsWritesRun(t *testing.T) {
 	policyOnTrunk(a, "# POLICY\n\nreview slots: 5\n")
 	a.runAs([]string{"KIT_ROLE=lead"}, "new", "Eighth").ok()
 }
+
+func TestOneTableGatesOperationsByRole(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	policyOnTrunk(a, "review slots: 3\n")
+	head := a.gitOut(nil, "rev-parse", "HEAD")
+
+	// An unset role is a worker, and a worker may not plan, drop, park or activate.
+	for _, env := range [][]string{nil, {"KIT_ROLE=worker"}} {
+		for _, args := range [][]string{
+			{"new", "Eighth"},
+			{"start", "--plan", "next round"},
+			{"drop", "0007", "not needed"},
+			{"park", "0007", "later"},
+			{"activate", "0007"},
+		} {
+			a.runAs(env, args...).fails(2).errHas("role_refused", "role worker may not run kit "+args[0], "lead work")
+		}
+	}
+	a.run("new", "Eighth").fails(2).errHas("KIT_ROLE is unset, so this actor is a worker", "KIT_ROLE=lead")
+	if a.gitOut(nil, "rev-parse", "HEAD") != head || a.exists("docs/features/0008-eighth.md") || len(a.branches()) != 1 {
+		t.Fatal("a refused operation changed the project")
+	}
+
+	// A role kit does not know grants nothing, not even worker operations.
+	a.runAs([]string{"KIT_ROLE=admin"}, "block", "0007", "Which acquirer?").fails(2).errHas("role_refused", `KIT_ROLE="admin" is not a role`)
+	if r := a.runAs([]string{"KIT_ROLE=admin"}, "start", "0007", "--json").fails(2); !strings.Contains(r.Stdout, `"code": "role_refused"`) {
+		t.Fatalf("start --json: %s", r.Stdout)
+	}
+
+	// A worker claims and builds; a lead may also plan.
+	a.run("start", "0007").ok()
+	a.runAs([]string{"KIT_ROLE=lead"}, "new", "Eighth").ok()
+	a.runAs([]string{"KIT_ROLE=lead"}, "start", "--plan", "next round").ok()
+	a.run("start", "--work", "Small fix").ok()
+}
+
+func TestNoPolicyOnTheTrunkMeansNoGate(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	// Only a working-tree copy, which is not the trunk's.
+	a.write("docs/POLICY.md", "review slots: 3\n")
+	a.runAs([]string{"KIT_ROLE=worker"}, "new", "Eighth").ok()
+	a.runAs([]string{"KIT_ROLE=admin"}, "start", "--plan", "next round").ok()
+}

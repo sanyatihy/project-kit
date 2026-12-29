@@ -10,14 +10,6 @@ import (
 	"github.com/sanyatihy/project-kit/internal/kit"
 )
 
-// gatedOps names the role-gated operation each write command performs. Commands absent
-// here — init, next, audit, help, version — are never gated.
-var gatedOps = map[string]string{
-	"claim": "claim", "new": "new", "harvest": "harvest", "release": "release",
-	"drop": "drop", "park": "park", "activate": "activate", "reopen": "reopen",
-	"block": "block", "pause": "pause", "submit": "submit", "finish": "finish",
-}
-
 // gateCommand is the one place the trunk's policy is enforced, before any command runs.
 // refused is true when the command must not run, and code is then its exit status.
 func gateCommand(cmd string, args []string) (code int, refused bool) {
@@ -31,18 +23,18 @@ func gateCommand(cmd string, args []string) (code int, refused bool) {
 	if slices.ContainsFunc(before, isHelpFlag) {
 		return 0, false
 	}
-	op, positional := gatedOps[cmd], ""
+	op, positional := cmd, ""
 	if cmd == "start" {
 		op, positional = startOp(args)
 	}
-	if op == "" {
+	if !kit.Gated(op) {
 		return 0, false
 	}
 	repo, err := kit.Open(kit.ProjectRoot("."))
 	if err != nil {
 		return 0, false // the command itself reports what cannot be opened
 	}
-	err = kit.Authorize(repo, op)
+	err = kit.Authorize(repo, op, os.Getenv(kit.RoleEnv))
 	if err == nil {
 		return 0, false
 	}

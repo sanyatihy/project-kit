@@ -11,7 +11,46 @@ import (
 // codes in outcome.go: they belong to the policy, and nothing else produces them.
 const (
 	CodePolicyInvalid = "policy_invalid" // the trunk's docs/POLICY.md is malformed or unreadable
+	CodeRoleRefused   = "role_refused"   // the caller's KIT_ROLE may not run this operation
 )
+
+// RoleEnv names the variable an actor's role is read from.
+const RoleEnv = "KIT_ROLE"
+
+// The roles kit knows. A lead may do everything a worker may, and also plan.
+const (
+	RoleWorker = "worker"
+	RoleLead   = "lead"
+)
+
+// roleTable is the one table: every role-gated operation and the role it needs. An
+// operation absent from it — next, audit, init, help — is never gated.
+var roleTable = map[string]string{
+	"start":        RoleWorker, // start <id>: claim and build
+	"claim":        RoleWorker,
+	"start --work": RoleWorker,
+	"harvest":      RoleWorker,
+	"pause":        RoleWorker,
+	"block":        RoleWorker,
+	"release":      RoleWorker,
+	"reopen":       RoleWorker,
+	"submit":       RoleWorker,
+	"finish":       RoleWorker,
+	"start --plan": RoleLead,
+	"new":          RoleLead,
+	"drop":         RoleLead,
+	"park":         RoleLead,
+	"activate":     RoleLead,
+}
+
+// leadRule is the rule a worker's refusal names.
+const leadRule = "planning (start --plan, new), drop, park and activate are lead work"
+
+// Gated reports whether op is a role-gated operation.
+func Gated(op string) bool {
+	_, ok := roleTable[op]
+	return ok
+}
 
 // PolicyPath is where the approved policy lives. Only the trunk's copy is read.
 const PolicyPath = "docs/POLICY.md"
@@ -110,13 +149,29 @@ func (r *Repo) TrunkPolicy() (*Policy, error) {
 	return policy, nil
 }
 
-// Authorize decides whether a role-gated operation may run. With no policy on the trunk
-// there is no gate. op names the operation as the caller typed it, such as "new" or
-// "start --plan"; an empty op is not gated.
-func Authorize(r *Repo, op string) error {
-	if op == "" {
+// Authorize decides whether role may run op. op names the operation as the caller typed
+// it, such as "new" or "start --plan". With no policy on the trunk there is no gate and
+// the role is not read; with one, an unset role is a worker, so a forgotten variable
+// never grants more.
+func Authorize(r *Repo, op, role string) error {
+	need, ok := roleTable[op]
+	if !ok {
 		return nil
 	}
-	_, err := r.TrunkPolicy()
-	return err
+	policy, err := r.TrunkPolicy()
+	if err != nil || policy == nil {
+		return err
+	}
+	where := PolicyPath + " on " + r.Trunk()
+	unset := ""
+	if role == "" {
+		role, unset = RoleWorker, "; "+RoleEnv+" is unset, so this actor is a worker"
+	}
+	switch {
+	case role != RoleWorker && role != RoleLead:
+		return coded(CodeRoleRefused, fmt.Errorf("%s=%q is not a role; %s defines worker and lead", RoleEnv, role, where))
+	case need == RoleLead && role != RoleLead:
+		return coded(CodeRoleRefused, fmt.Errorf("role %s may not run kit %s: under %s, %s%s. A human planning by hand sets %s=lead", role, op, where, leadRule, unset, RoleEnv))
+	}
+	return nil
 }
