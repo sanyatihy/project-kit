@@ -1,9 +1,9 @@
 ---
 id: 0098
 title: Agents work under a role that a reviewed policy defines
-status: Draft
+status: Submitted
 created: 2026-12-28
-submitted:
+submitted: 2026-12-29
 needs: 0097
 ---
 
