@@ -409,6 +409,7 @@ func TestAnUnfetchedClaimMakesTheReviewCapUnknown(t *testing.T) {
 
 func TestTheProtocolTellsAnAgentNotToChangeItsRole(t *testing.T) {
 	t.Parallel()
-	newProject(t).run("help", "protocol").ok().has("`KIT_ROLE` is set by whoever started you",
-		"never set or change it yourself", "`role_refused`", "review is full")
+	newProject(t).run("help", "protocol").ok().has("`KIT_ROLE` and `KIT_ACTOR` are set by whoever started you",
+		"never set or change them", "One actor name is one agent", "`role_refused` or `not_owner`",
+		"review is full")
 }
