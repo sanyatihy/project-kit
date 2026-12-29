@@ -97,8 +97,10 @@ func (p *project) run(args ...string) *result {
 	// is asserting on, so it needs the same fixed configuration the fixtures get.
 	// Inheriting the developer's ~/.gitconfig made three tests pass on a machine whose
 	// init.defaultBranch is main and fail on any other. TERM=dumb keeps colour codes
-	// out of the assertions.
-	cmd.Env = gitEnv("TERM=dumb")
+	// out of the assertions. KIT_ROLE=lead because `kit init` writes docs/POLICY.md and
+	// most fixtures commit it to the trunk; a lead may run everything, so a test that is
+	// not about roles sees the commands it always did. Role tests use runAs.
+	cmd.Env = gitEnv("TERM=dumb", "KIT_ROLE=lead")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 

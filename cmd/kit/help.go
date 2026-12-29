@@ -112,6 +112,7 @@ Topics:
   kit help checks        every audit finding and what it means
   kit help compatibility supported use, stable interfaces and coordinated upgrades
   kit help dispatch      driving agents from a script: the JSON loop and its boundary
+  kit help policy        roles, the review cap, and protecting docs/POLICY.md
   kit help backlog       the docs/features/BACKLOG.md format, and what promotes an entry
   kit help vision        the docs/VISION.md shape, and what it is not for
   kit help as-built      the docs/TECH.md shape, section by section
@@ -132,6 +133,7 @@ var topics = map[string]string{
 	"vision":           "templates/VISION.md",
 	"as-built":         "templates/TECH.md",
 	"backlog":          "templates/BACKLOG.md",
+	"policy":           "templates/policy-help.md",
 }
 
 // commandHelp is the description and examples printed by `kit <cmd> --help`,

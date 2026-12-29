@@ -326,6 +326,45 @@ belong to the agent runner, not kit.
   (`publicationError`), so a gate that moves HEAD still reports the commit it checked.
   Earlier failures report HEAD as `not_attempted`.
 
+## Roles and policy
+
+- `docs/POLICY.md` is read from the trunk as this clone last fetched it, with no network
+  call: the picked remote's default branch (its `HEAD`, else main or master), else local
+  main, else local master. Never a checked-out branch, in any worktree, so a plan, spike or
+  claim branch neither carries its own policy nor imposes one. A project without a remote
+  must name its trunk main or master for its policy to apply. Each candidate is listed
+  exactly with `for-each-ref`, because one broken ref makes `show-ref` fail for all, then
+  its commit is verified: a candidate that exists but cannot be read, or a git failure
+  other than absent, is `policy_invalid` and never falls through to the next. No trunk
+  found, or no file on it, is no policy: no gate, `KIT_ROLE` unread, review unreported. A
+  merged change reaches a clone at its next fetch.
+- The gate is skipped only when the command's own flag parse would print help, so
+  `--help` as a flag's value or after `--` is gated.
+- The format is strict: `key: value` lines, blank lines and `#` headings ignored, and
+  `review slots` (a whole number from 1 to 999999, default 3) the only key. An unknown or
+  duplicate key, a malformed value, or an entry that is not a regular file is
+  `policy_invalid`, which refuses every gated command until a reviewed merge repairs it.
+- `roleTable` in `internal/kit/policy.go` is the one table of gated operations and the
+  role each needs. `gateCommand` in `cmd/kit/policy.go` is the one caller: it runs in the
+  dispatcher before any command, classifies `start` by its flags, skips `--help`, and
+  answers in JSON for `start <id> --json` and `finish --json`. With a policy, an unset
+  `KIT_ROLE` is a worker and an unknown value is `role_refused` everywhere. Both codes live
+  in policy.go, not outcome.go, and both exit 2.
+- The review cap is advice. `next` adds `review: {slots, awaiting, state}` when a policy
+  exists, `state` being room, full or unknown; unknown when offline, the remote did not
+  answer or the policy is invalid, never room. The count is its own read, not the board's:
+  each remote branch citing an unintegrated feature, at its published tip, with the doc
+  found by id (`tipDoc`), Submitted and not reached by the trunk. An unfetched tip or no
+  single doc for the id is unknown; an unfetched trunk merge only over-counts. With no
+  remote, the board's local list is the count. An advertised branch citing an id that no
+  readable feature matches is unknown too, never skipped. The count is advice and can
+  over-count until a fetch. Only a board whose action would be `start`
+  is turned into `wait`; claimed work is never told to stop. `start` warns on stderr,
+  which costs one more remote listing only when a policy exists.
+- `init` writes the policy only when `docs/features` did not exist before it ran, so a
+  re-run never imposes a gate nobody reviewed. The conformance harness's `run` sets
+  `KIT_ROLE=lead`, because most fixtures commit what init wrote; role tests use `runAs`.
+
 ## Actors
 
 - `KIT_ACTOR` names the agent (0100), self-asserted and checked only as one trailer line

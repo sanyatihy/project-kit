@@ -16,8 +16,8 @@ import (
 	"github.com/sanyatihy/project-kit/internal/kit"
 )
 
-// runAs is run under KIT_ACTOR=actor.
-func (p *project) runAs(actor string, args ...string) *result {
+// runActor is run under KIT_ACTOR=actor.
+func (p *project) runActor(actor string, args ...string) *result {
 	p.t.Helper()
 	return p.runEnv([]string{"KIT_ACTOR=" + actor}, args...)
 }
@@ -57,7 +57,7 @@ func ownerOf(t *testing.T, plan kit.Plan, id string) (string, bool) {
 func TestAClaimNamesItsActorAndTheBoardReportsIt(t *testing.T) {
 	t.Parallel()
 	a, b := twoAgents(t)
-	a.runAs("worker-1@host", "claim", "0007").ok()
+	a.runActor("worker-1@host", "claim", "0007").ok()
 	receipt := a.gitOut(nil, "log", "-1", "--format=%B", "refs/kit/claims/0007")
 	if !strings.Contains(receipt, "\n\nKit-Actor: worker-1@host") {
 		t.Fatalf("the claim receipt names no actor:\n%s", receipt)
@@ -92,9 +92,9 @@ func TestAHarvestCommitNamesItsActor(t *testing.T) {
 	w := started(a, "--work", "Small change")
 	w.write("small.txt", "requested change\n")
 	w.commitAll("Small change")
-	w.runAs("lead@host", "harvest", "Small change", "--box", "Small change").ok()
+	w.runActor("lead@host", "harvest", "Small change", "--box", "Small change").ok()
 	feature(w, "0008", "small-change", "Small change", "Draft", "- [x] Small change")
-	w.runAs("lead@host", "finish", "--", "true").ok().has("published: true")
+	w.runActor("lead@host", "finish", "--", "true").ok().has("published: true")
 	if body := w.gitOut(nil, "log", "-1", "--format=%B", "HEAD"); !strings.Contains(body, "Kit-Actor: lead@host") || !strings.Contains(body, "Kit-Gate: ") {
 		t.Fatalf("the commit carrying the harvested doc does not name its actor:\n%s", body)
 	}
@@ -107,7 +107,7 @@ func TestAHarvestCommitNamesItsActor(t *testing.T) {
 func TestAnActorThatCannotBeOneTrailerLineIsRefused(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
-	a.runAs(" padded", "claim", "0007").fails(2).errHas("KIT_ACTOR")
+	a.runActor(" padded", "claim", "0007").fails(2).errHas("KIT_ACTOR")
 	if a.resolves("refs/kit/claims/0007") {
 		t.Fatal("a refused actor left a claim attempt")
 	}
@@ -116,7 +116,7 @@ func TestAnActorThatCannotBeOneTrailerLineIsRefused(t *testing.T) {
 // startAs runs `kit start <id> --json` under an actor and returns its object.
 func startAs(p *project, actor string, want int, id string) map[string]any {
 	p.t.Helper()
-	r := p.runAs(actor, "start", id, "--json").fails(want)
+	r := p.runActor(actor, "start", id, "--json").fails(want)
 	var out map[string]any
 	if err := json.Unmarshal([]byte(r.Stdout), &out); err != nil {
 		p.t.Fatalf("%s emitted invalid JSON: %v\n%s", r.cmd(), err, r.Stdout)
@@ -136,7 +136,7 @@ func TestTwoActorsInOneCloneRecoverOnlyTheirOwnClaim(t *testing.T) {
 	if got["outcome"] != "not_yours" || got["code"] != "not_owner" || got["worktree"] != "" || got["checkout_ready"] != false {
 		t.Errorf("another actor in the same clone reads %v", got)
 	}
-	a.runAs("worker-2", "claim", "0007").fails(1).errHas("not claimed", "leave it — the claim is worker-1's", "never change KIT_ACTOR", "orchestrator's job")
+	a.runActor("worker-2", "claim", "0007").fails(1).errHas("not claimed", "leave it — the claim is worker-1's", "never change KIT_ACTOR", "orchestrator's job")
 	if fix, _ := got["fix"].(string); !strings.Contains(fix, "never change KIT_ACTOR to take it over") {
 		t.Errorf("the start refusal does not tell the agent to leave the claim: %q", fix)
 	}
@@ -162,7 +162,7 @@ func TestAClaimMadeWithoutAnActorRecoversForAnyAgentInItsClone(t *testing.T) {
 func TestTheOwningActorRecoversItsClaimFromAnotherClone(t *testing.T) {
 	t.Parallel()
 	a, b := twoAgents(t)
-	a.runAs("worker-1", "claim", "0007").ok()
+	a.runActor("worker-1", "claim", "0007").ok()
 	w := a.claimWorktree("work/0007")
 	w.write("progress.txt", "half done\n")
 	w.commitAll("Half of the widget")
@@ -194,7 +194,7 @@ func TestTheOwningActorRecoversItsClaimFromAnotherClone(t *testing.T) {
 	if owner, _ := ownerOf(t, resumed.plan("next", "--json"), "0007"); owner != "worker-1" {
 		t.Errorf("the resumed board reports owner %q", owner)
 	}
-	resumed.runAs("worker-1", "pause", "handing the rest to tomorrow").ok()
+	resumed.runActor("worker-1", "pause", "handing the rest to tomorrow").ok()
 	if !strings.HasPrefix(b.gitOut(nil, "ls-remote", "--heads", "origin", "work/0007"), resumed.gitOut(nil, "rev-parse", "HEAD")) {
 		t.Error("the resumed claim could not publish its work")
 	}
@@ -215,16 +215,16 @@ func TestAClaimMadeWithoutAnActorStaysWithItsClone(t *testing.T) {
 func TestKitWritesOnAClaimRefuseAnyOtherActor(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
-	a.runAs("worker-1", "claim", "0007").ok()
+	a.runActor("worker-1", "claim", "0007").ok()
 	w := a.claimWorktree("work/0007")
 	w.write("docs/features/0007-widget.md", strings.Replace(w.read("docs/features/0007-widget.md"), "- [ ] Build it", "- [x] Build it", 1))
 	w.commitAll("Build it")
 	head := w.gitOut(nil, "rev-parse", "HEAD")
 
-	a.runAs("worker-2", "release", "0007").fails(2).errHas("only its owner may release", "leave it — the claim is worker-1's", "never change KIT_ACTOR to take it over", "orchestrator's job")
-	w.runAs("worker-2", "pause", "not mine").fails(2).errHas("only its owner may pause", "worker-1")
-	w.runAs("worker-2", "submit", "0007").fails(2).errHas("only its owner may submit", "worker-1")
-	got := failedFinish(w.runAs("worker-2", "finish", "--json", "--", "true"))
+	a.runActor("worker-2", "release", "0007").fails(2).errHas("only its owner may release", "leave it — the claim is worker-1's", "never change KIT_ACTOR to take it over", "orchestrator's job")
+	w.runActor("worker-2", "pause", "not mine").fails(2).errHas("only its owner may pause", "worker-1")
+	w.runActor("worker-2", "submit", "0007").fails(2).errHas("only its owner may submit", "worker-1")
+	got := failedFinish(w.runActor("worker-2", "finish", "--json", "--", "true"))
 	if got["code"] != "not_owner" || got["publication"] != "not_attempted" || got["candidate"] != head {
 		t.Errorf("another actor's finish reads %v", got)
 	}
@@ -236,7 +236,7 @@ func TestKitWritesOnAClaimRefuseAnyOtherActor(t *testing.T) {
 	w.run("pause", "checking unnamed agents keep today's rules").ok()
 	w.write("docs/features/0007-widget.md", strings.Replace(w.read("docs/features/0007-widget.md"), "- [x] Build it", "- [x] Build it\n- [x] Resume after the pause", 1))
 	w.commitAll("Resume after the pause")
-	w.runAs("worker-1", "finish", "--", "true").ok().has("published: true")
+	w.runActor("worker-1", "finish", "--", "true").ok().has("published: true")
 }
 
 func TestKitWritesOnAClaimMadeWithoutAnActorKeepTodaysRules(t *testing.T) {
@@ -244,11 +244,11 @@ func TestKitWritesOnAClaimMadeWithoutAnActorKeepTodaysRules(t *testing.T) {
 	a, _ := twoAgents(t)
 	a.run("claim", "0007").ok()
 	w := a.claimWorktree("work/0007")
-	w.runAs("worker-2", "pause", "an older claim has no owner to check").ok()
-	a.runAs("worker-2", "release", "0007").fails(2).errHas("carries work")
+	w.runActor("worker-2", "pause", "an older claim has no owner to check").ok()
+	a.runActor("worker-2", "release", "0007").fails(2).errHas("carries work")
 	w.write("docs/features/0007-widget.md", strings.Replace(w.read("docs/features/0007-widget.md"), "- [ ] Build it", "- [x] Build it", 1))
 	w.commitAll("Build it")
-	w.runAs("worker-2", "finish", "--", "true").ok().has("published: true")
+	w.runActor("worker-2", "finish", "--", "true").ok().has("published: true")
 }
 
 // hasRemoteBranchAt reports whether the remote's branch points at rev.
@@ -295,9 +295,9 @@ func TestAnAcquisitionBetweenReadingAndReusingAReceiptIsNotRecovered(t *testing.
 func TestAStaleCloneCannotRecoverOrReleaseAClaimRetakenSince(t *testing.T) {
 	t.Parallel()
 	a, b := twoAgents(t)
-	a.runAs("worker-1", "claim", "0007").ok()
+	a.runActor("worker-1", "claim", "0007").ok()
 	startAs(b, "worker-1", 0, "0007")
-	b.runAs("worker-1", "release", "0007").ok()
+	b.runActor("worker-1", "release", "0007").ok()
 	if got := startAs(b, "worker-2", 0, "0007"); got["outcome"] != "won" {
 		t.Fatalf("Bob could not claim the released feature: %v", got)
 	}
@@ -308,7 +308,7 @@ func TestAStaleCloneCannotRecoverOrReleaseAClaimRetakenSince(t *testing.T) {
 		!strings.Contains(got["fix"].(string), "leave it — the claim is worker-2's") {
 		t.Errorf("Alice's stale receipt reads %v", got)
 	}
-	a.runAs("worker-1", "release", "0007", "--discard").fails(2).errHas("only its owner may release", "worker-2")
+	a.runActor("worker-1", "release", "0007", "--discard").fails(2).errHas("only its owner may release", "worker-2")
 	if now := b.gitOut(nil, "ls-remote", "--heads", "origin", "work/0007"); now != bob {
 		t.Fatalf("Bob's claim moved from %q to %q", bob, now)
 	}
@@ -317,14 +317,14 @@ func TestAStaleCloneCannotRecoverOrReleaseAClaimRetakenSince(t *testing.T) {
 func TestANamedClaimBehindItsRemoteRefusesToResume(t *testing.T) {
 	t.Parallel()
 	a, b := twoAgents(t)
-	a.runAs("worker-1", "claim", "0007").ok()
+	a.runActor("worker-1", "claim", "0007").ok()
 	startAs(b, "worker-1", 0, "0007")
 	moved := b.claimWorktree("work/0007")
 	moved.write("progress.txt", "done on the second machine\n")
 	moved.commitAll("Progress on the second machine")
 	moved.git("push", "-q", "origin", "HEAD:refs/heads/work/0007")
 
-	a.runAs("worker-1", "start", "0007", "--json").fails(2).has("does not contain", "origin/work/0007")
+	a.runActor("worker-1", "start", "0007", "--json").fails(2).has("does not contain", "origin/work/0007")
 	w := a.claimWorktree("work/0007")
 	if w.exists("progress.txt") {
 		t.Fatal("the refusal fast-forwarded the branch")
@@ -338,7 +338,7 @@ func TestANamedClaimBehindItsRemoteRefusesToResume(t *testing.T) {
 func TestACheckpointMergedClaimKeepsItsOwner(t *testing.T) {
 	t.Parallel()
 	a, b := twoAgents(t)
-	a.runAs("worker-1", "claim", "0007").ok()
+	a.runActor("worker-1", "claim", "0007").ok()
 	w := a.claimWorktree("work/0007")
 	w.write("progress.txt", "checkpoint\n")
 	w.commitAll("Checkpoint the widget")
@@ -360,7 +360,7 @@ func TestACheckpointMergedClaimKeepsItsOwner(t *testing.T) {
 		t.Fatalf("the owner cannot recover a checkpointed claim: %v", got)
 	}
 	resumed := b.claimWorktree("work/0007")
-	resumed.runAs("worker-2", "pause", "not mine").fails(2).errHas("only its owner may pause", "worker-1")
+	resumed.runActor("worker-2", "pause", "not mine").fails(2).errHas("only its owner may pause", "worker-1")
 	if got := startAs(b, "worker-2", 1, "0007"); got["code"] != "not_owner" {
 		t.Errorf("another actor in the recovering clone reads %v", got)
 	}
@@ -369,11 +369,11 @@ func TestACheckpointMergedClaimKeepsItsOwner(t *testing.T) {
 func TestTheBoardDoesNotGiveAnotherActorsClaimToTheReader(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
-	a.runAs("worker-1", "claim", "0007").ok()
+	a.runActor("worker-1", "claim", "0007").ok()
 	w := a.claimWorktree("work/0007")
 
 	var plan kit.Plan
-	if err := json.Unmarshal([]byte(w.runAs("worker-2", "next", "--json").ok().Stdout), &plan); err != nil {
+	if err := json.Unmarshal([]byte(w.runActor("worker-2", "next", "--json").ok().Stdout), &plan); err != nil {
 		t.Fatal(err)
 	}
 	if len(plan.Yours) != 0 || plan.Claiming != "" || len(plan.Taken) != 1 || plan.Taken[0].Mine {
@@ -385,7 +385,7 @@ func TestTheBoardDoesNotGiveAnotherActorsClaimToTheReader(t *testing.T) {
 
 	// The owner, and a reader naming no actor, keep today's board.
 	for _, actor := range []string{"worker-1", ""} {
-		if err := json.Unmarshal([]byte(w.runAs(actor, "next", "--json").ok().Stdout), &plan); err != nil {
+		if err := json.Unmarshal([]byte(w.runActor(actor, "next", "--json").ok().Stdout), &plan); err != nil {
 			t.Fatal(err)
 		}
 		if len(plan.Yours) != 1 || plan.Claiming != "0007" {
@@ -398,7 +398,7 @@ func TestTheOwnerIsReadWhateverTheTrailerConfig(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
 	a.git("config", "trailer.separators", "=")
-	a.runAs("worker-1", "claim", "0007").ok()
+	a.runActor("worker-1", "claim", "0007").ok()
 	if got := startAs(a, "worker-2", 1, "0007"); got["code"] != "not_owner" {
 		t.Errorf("trailer config hid the owner: %v", got)
 	}
@@ -410,7 +410,7 @@ func TestTheOwnerIsReadWhateverTheTrailerConfig(t *testing.T) {
 func TestAShallowCloneDoesNotReadAClaimAsUnnamed(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
-	a.runAs("worker-1", "claim", "0007").ok()
+	a.runActor("worker-1", "claim", "0007").ok()
 	w := a.claimWorktree("work/0007")
 	w.write("progress.txt", "past the receipt\n")
 	w.commitAll("Progress past the receipt")
@@ -421,7 +421,7 @@ func TestAShallowCloneDoesNotReadAClaimAsUnnamed(t *testing.T) {
 	gitIn(t, filepath.Dir(dir), "clone", "-q", "--depth", "1", "--no-single-branch", "file://"+origin, dir)
 	c := projectAt(t, dir)
 	for _, actor := range []string{"worker-1", "worker-2"} {
-		c.runAs(actor, "start", "0007", "--json").fails(2).has("fetch --unshallow", "never change KIT_ACTOR")
+		c.runActor(actor, "start", "0007", "--json").fails(2).has("fetch --unshallow", "never change KIT_ACTOR")
 	}
 	if c.resolves("refs/heads/work/0007") || c.resolves("refs/kit/claims/0007") {
 		t.Fatal("an unknown owner left a claim here")
@@ -435,7 +435,7 @@ func TestAShallowCloneDoesNotReadAClaimAsUnnamed(t *testing.T) {
 func TestAnUnfetchedTipIsNeverTheNamedReadersOwn(t *testing.T) {
 	t.Parallel()
 	a, b := twoAgents(t)
-	a.runAs("worker-1", "claim", "0007").ok()
+	a.runActor("worker-1", "claim", "0007").ok()
 	startAs(b, "worker-1", 0, "0007")
 	w := a.claimWorktree("work/0007")
 	w.write("progress.txt", "pushed elsewhere\n")
@@ -444,7 +444,7 @@ func TestAnUnfetchedTipIsNeverTheNamedReadersOwn(t *testing.T) {
 
 	stale := b.claimWorktree("work/0007")
 	var plan kit.Plan
-	if err := json.Unmarshal([]byte(stale.runAs("worker-1", "next", "--json").ok().Stdout), &plan); err != nil {
+	if err := json.Unmarshal([]byte(stale.runActor("worker-1", "next", "--json").ok().Stdout), &plan); err != nil {
 		t.Fatal(err)
 	}
 	if len(plan.Yours) != 0 || plan.Claiming != "" || len(plan.Taken) != 1 || !strings.Contains(plan.Taken[0].WaitingOn, "git fetch") {
@@ -465,7 +465,7 @@ func TestAnUnfetchedTipIsNeverTheNamedReadersOwn(t *testing.T) {
 func action(t *testing.T, p *project, actor string) (kit.Plan, string) {
 	t.Helper()
 	var plan kit.Plan
-	if err := json.Unmarshal([]byte(p.runAs(actor, "next", "--json").ok().Stdout), &plan); err != nil {
+	if err := json.Unmarshal([]byte(p.runActor(actor, "next", "--json").ok().Stdout), &plan); err != nil {
 		t.Fatal(err)
 	}
 	if plan.Action == nil {
@@ -477,11 +477,11 @@ func action(t *testing.T, p *project, actor string) (kit.Plan, string) {
 func TestTheBoardKeepsEveryStageOfAClaimWithItsActor(t *testing.T) {
 	t.Parallel()
 	a, _ := twoAgents(t)
-	a.runAs("worker-1", "claim", "0007").ok()
+	a.runActor("worker-1", "claim", "0007").ok()
 	w := a.claimWorktree("work/0007")
 	w.write("docs/features/0007-widget.md", strings.Replace(w.read("docs/features/0007-widget.md"), "- [ ] Build it", "- [x] Build it", 1))
 	w.commitAll("Build it")
-	w.runAs("worker-1", "finish", "--", "true").ok().has("published: true")
+	w.runActor("worker-1", "finish", "--", "true").ok().has("published: true")
 
 	// Submitted: only the owner is told to hand it off.
 	if _, kind := action(t, w, "worker-1"); kind != "review_handoff" {
@@ -505,24 +505,24 @@ func TestTheBoardKeepsEveryStageOfAClaimWithItsActor(t *testing.T) {
 			t.Errorf("actor %q is not told to release its merged claim: %q", actor, kind)
 		}
 	}
-	a.runAs("worker-2", "release", "0007").fails(2).errHas("only its owner may release")
-	a.runAs("worker-1", "release", "0007").ok()
+	a.runActor("worker-2", "release", "0007").fails(2).errHas("only its owner may release")
+	a.runActor("worker-1", "release", "0007").ok()
 }
 
 func TestAReleaseInAStaleCloneTouchesNothingAnotherActorOwns(t *testing.T) {
 	t.Parallel()
 	a, b := twoAgents(t)
-	a.runAs("worker-1", "claim", "0007").ok()
+	a.runActor("worker-1", "claim", "0007").ok()
 	w := a.claimWorktree("work/0007")
 	w.write("unpublished.txt", "only in this clone\n")
 	w.commitAll("Work only this clone has")
 	local := w.gitOut(nil, "rev-parse", "HEAD")
 	startAs(b, "worker-1", 0, "0007")
-	b.runAs("worker-1", "release", "0007").ok()
+	b.runActor("worker-1", "release", "0007").ok()
 	startAs(b, "worker-2", 0, "0007")
 	bob := b.gitOut(nil, "ls-remote", "--heads", "origin", "work/0007")
 
-	a.runAs("worker-2", "release", "0007", "--discard").fails(2).errHas("only its owner may release", "worker-1")
+	a.runActor("worker-2", "release", "0007", "--discard").fails(2).errHas("only its owner may release", "worker-1")
 	if now := b.gitOut(nil, "ls-remote", "--heads", "origin", "work/0007"); now != bob {
 		t.Errorf("Bob's remote claim moved from %q to %q", bob, now)
 	}
