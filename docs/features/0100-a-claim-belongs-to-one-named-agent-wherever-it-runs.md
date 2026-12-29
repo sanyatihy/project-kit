@@ -51,3 +51,7 @@ machine cannot pick its own claim back up.
 - [x] kit writes on a claim refuse `not_owner` for any other actor, and unnamed actors and older claims keep today's rules
 
 ## Log
+
+- 2026-12-29 — the owner rules live in `internal/kit/owner.go` rather than `claims.go`,
+  and the harvest trailer is written by the Submit that first commits a harvested doc,
+  because harvest itself commits nothing in a repository with history.
