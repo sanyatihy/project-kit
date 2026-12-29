@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -94,6 +95,73 @@ func (r *Repo) BlockersFor(id string) []string {
 	return out
 }
 
+// boardBlockers is BlockersFor as the board reads it: somebody else's claim adds the
+// open questions at its remote tip, where its questions and answers travel. A union, so
+// the board never offers less than the commands refuse over; commands keep BlockersFor,
+// so a holder retrying `kit start` from its trunk checkout still resumes its own claim.
+func (r *Repo) boardBlockers(f *Feature) []string {
+	out := r.BlockersFor(f.ID)
+	questions, _ := r.claimQuestions(f)
+	for _, q := range questions {
+		if !slices.Contains(out, q.Text) {
+			out = append(out, q.Text)
+		}
+	}
+	return out
+}
+
+// claimQuestions are the open questions on the remote tip of another checkout's claim:
+// the holder asks and answers there (0096). False on the holder's own checkout, whose
+// working doc is fresher, and whenever no tip carrying the doc can be read.
+func (r *Repo) claimQuestions(f *Feature) ([]OpenQuestion, bool) {
+	if r.Mine(f.ID) {
+		return nil, false
+	}
+	claims := r.Claims(f.ID)
+	if len(claims) == 0 {
+		return nil, false
+	}
+	tip, why := r.publishedTip(claims[0])
+	if why != "" {
+		return nil, false
+	}
+	doc, ok := r.tipDoc(tip, f)
+	if !ok {
+		return nil, false
+	}
+	out, err := r.gitRun("show", tip+":"+doc)
+	if err != nil {
+		return nil, false
+	}
+	_, body := ParseFrontmatter(Normalise(out))
+	return (&Feature{sections: ParseSections(body)}).OpenQuestions(), true
+}
+
+// publishQuestion pushes a question asked on the claim's own checkout, as pause does, so
+// every other clone's board reads the feature blocked. Elsewhere, and on a claim that was
+// ever submitted, it publishes nothing: the heartbeat ends at the first submission.
+func publishQuestion(r *Repo, target *Feature) error {
+	if !r.Mine(target.ID) || r.everSubmitted(target.ID) {
+		return nil
+	}
+	branch := r.HeadBranch()
+	remote, err := pickRemote(r)
+	if err != nil {
+		return fmt.Errorf("the question is committed on %s, and which remote to publish to is "+
+			"ambiguous:\n%v\npush the branch yourself — until then only this clone sees %s blocked",
+			branch, err, target.ID)
+	}
+	if remote == "" {
+		return nil
+	}
+	if _, err := r.gitRun("push", "--porcelain", remote, "HEAD:refs/heads/"+branch); err != nil {
+		return fmt.Errorf("the question is committed on %s and the push failed:\n%v\n"+
+			"push the branch yourself — until then only this clone sees %s blocked",
+			branch, err, target.ID)
+	}
+	return nil
+}
+
 // AskQuestion records one question under the feature's `## Open questions` and commits
 // the doc, returning the line it wrote.
 //
@@ -134,14 +202,23 @@ func AskQuestion(r *Repo, target *Feature, question string, today time.Time) (st
 			return err
 		}
 		body := Normalise(string(raw))
-		updated, ok := AppendToSection(body, QuestionsHeading, line)
-		if !ok {
-			// `kit new` scaffolds the heading and the template says to delete it when
-			// empty, so a doc without one is normal rather than broken.
-			updated = addQuestionsSection(body, line)
-		}
-		if err := replaceFile(target.Path, updated); err != nil {
-			return err
+		// A retry after a failed push or commit asks the same question again: keep the
+		// box already written, commit it if it is not yet, and publish below.
+		if asked := askedAlready(body, question); asked != "" {
+			line = asked
+			if !r.HasHistory() || strings.TrimSpace(r.git("status", "--porcelain", "--", target.Path)) == "" {
+				return nil
+			}
+		} else {
+			updated, ok := AppendToSection(body, QuestionsHeading, line)
+			if !ok {
+				// `kit new` scaffolds the heading and the template says to delete it when
+				// empty, so a doc without one is normal rather than broken.
+				updated = addQuestionsSection(body, line)
+			}
+			if err := replaceFile(target.Path, updated); err != nil {
+				return err
+			}
 		}
 		if !r.HasHistory() {
 			return nil
@@ -156,6 +233,11 @@ func AskQuestion(r *Repo, target *Feature, question string, today time.Time) (st
 	})
 	if err != nil {
 		return "", err
+	}
+	if r.HasHistory() {
+		if err := publishQuestion(r, target); err != nil {
+			return line, err
+		}
 	}
 	return line, nil
 }
@@ -236,4 +318,19 @@ func addQuestionsSection(body, line string) string {
 		return body[:at+1] + section + "\n" + body[at+1:]
 	}
 	return strings.TrimRight(body, "\n") + "\n\n" + section
+}
+
+// askedAlready returns the open box in a doc that asks exactly this question, or "".
+func askedAlready(body, question string) string {
+	_, rest := ParseFrontmatter(body)
+	for _, q := range (&Feature{sections: ParseSections(rest)}).OpenQuestions() {
+		if q.Text != question {
+			continue
+		}
+		if q.When.IsZero() {
+			return "- [ ] " + q.Text
+		}
+		return "- [ ] " + q.When.Format(DateLayout) + " " + questionSep + " " + q.Text
+	}
+	return ""
 }

@@ -29,9 +29,11 @@ Plan when asked. For work that began without a plan, use the spike route below.
    merges, return to a trunk checkout, pull with --ff-only, and run kit audit and kit next.
 5. Put uncertainty in the feature's `## Open questions`. Use `kit block <id>
    "<question>"` for a decision only the human can make: it writes a dated box there
-   and commits it. An unticked box blocks that feature and nothing else. Never invent a
-   product decision to unblock yourself. Once answered, record the decision in the
-   affected plan and tick the box through `kit start --work "<outcome>"` and `kit finish`.
+   and commits it; on its claim's checkout before the first submission, it also pushes.
+   An unticked box blocks that feature and nothing else. Never invent a product decision
+   to unblock yourself. Once answered, record the decision in the affected plan and tick
+   the box: on the claim by the agent holding it, otherwise through
+   `kit start --work "<outcome>"` and `kit finish`.
    Integrate that answer into a paused checkout before resuming.
 
 ### Taking work
@@ -58,6 +60,10 @@ Plan when asked. For work that began without a plan, use the spike route below.
 10. Do the first unticked Tasks box. Tick it in the commit implementing it, then continue
     to the next box until the feature is ready for review or blocked. One box, one commit;
     the subject names the outcome. Explain only what the diff and feature doc cannot.
+    Until the feature's first submission, push each box commit with `git push <remote>
+    HEAD:refs/heads/<claim branch>`, as `kit next` prints it: the push is how every other
+    machine reads its progress. After it, even reopened, neither these pushes nor `kit block`
+    publish; `kit finish` does, and `kit pause` stays the explicit handoff.
 11. State assumptions and an observable definition of done before coding; verify it.
     Change only what the task requires. Match the project's style and avoid speculative
     abstractions or adjacent cleanup.

@@ -334,6 +334,11 @@ The doc is the whole record, so there is no id to keep in step with anything.
 Record the answer in the plan, commit it with the tick, and integrate that commit
 into any paused checkout before resuming.
 
+On a claim's own checkout, until its first submission, it also pushes the branch, so
+every other clone's board reads the feature blocked: the board reads another agent's
+claim at its remote tip, where the agent holding it records the answer. A failed push
+exits 2; the question stays committed. Elsewhere, or once submitted, nothing is pushed.
+
 Use this rather than editing the doc by hand. A plain bullet is not a box and
 blocks nothing; a box with no date blocks for ever, because nothing can age it.
 "kit audit" reports both as question-informal.
@@ -425,7 +430,9 @@ review state. --offline skips remote reads and labels reduced coverage; it does 
 prove remote availability or absence. Missing docs/features exits 2.
 
 Reads only, from any subdirectory. --json includes the same closing guidance.
-JSON progress fields are done and total. For several repositories:
+JSON progress fields are done and total. Claimed entries add published {done, total,
+moved} read from the remote tip alone, or published_unavailable: offline, unreachable,
+unfetched or unpublished. For several repositories:
   for d in ~/code/*; do (cd "$d" && kit next); done
 
   kit next --json

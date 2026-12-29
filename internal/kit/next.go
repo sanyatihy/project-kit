@@ -49,6 +49,11 @@ type Item struct {
 	// A pointer because `omitempty` does nothing for a struct: as a value, every
 	// unclaimed feature in --json carried a year-1 timestamp saying when it last moved.
 	Moved *time.Time `json:"moved,omitempty"`
+
+	// Published is the claim's progress at the remote tip, the same from every machine.
+	// When that tip cannot be read, PublishedUnavailable names why instead (0096).
+	Published            *Published `json:"published,omitempty"`
+	PublishedUnavailable string     `json:"published_unavailable,omitempty"`
 }
 
 // Waiting is one feature on the review board: submitted by its builder, pushed, and not
@@ -281,10 +286,13 @@ func Survey(r *Repo) Plan {
 				}
 			}
 		}
+		if claim != "" {
+			item.Published, item.PublishedUnavailable = r.published(item.Branch, f)
+		}
 		// Both are "cannot start yet, and here is why", reported the same way. A
 		// question comes first because a human already has to answer it, so the
 		// dependency is not the thing standing in the way.
-		switch questions, unmet := r.BlockersFor(f.ID), r.UnmetNeeds(f); {
+		switch questions, unmet := r.boardBlockers(f), r.UnmetNeeds(f); {
 		// No command can name a feature without an id, so offering it prints `kit start `.
 		case f.ID == "":
 			item.WaitingOn = "no usable id: — set it to the filename's number"
@@ -489,6 +497,9 @@ func waitingOnLanding(r *Repo, f *Feature) string {
 // documented path, found nothing, and decided for itself.
 func guidanceFor(r *Repo, plan Plan) string {
 	guidance := primaryGuidance(r, plan)
+	if hint := r.unpushedHint(plan); hint != "" {
+		guidance += " " + hint
+	}
 	if ids := plan.localClaims(); len(ids) > 0 {
 		what := fmt.Sprintf("%d claims are", len(ids))
 		if len(ids) == 1 {

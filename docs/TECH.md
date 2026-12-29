@@ -70,8 +70,14 @@ belong to the agent runner, not kit.
   otherwise lose questions and expose a half-written doc. It refuses a terminal doc,
   which cannot be claimed and is frozen on trunk. Section writes locate a heading through
   the same fence and comment masking the parser uses, so a heading quoted in an example
-  never receives one. Answer in the plan, tick the box and commit both before resuming. `docs/INBOX.md` is retired; `inbox-retired`
-  reports one that survives, because `init` cannot delete what it did not write.
+  never receives one. Answer in the plan, tick the box and commit both before resuming.
+  On a claim's own never-submitted checkout `block` then pushes the branch; a failed push
+  exits 2 with the question committed, and asking it again adds no box and retries the
+  push. For another checkout's claim the board adds the open questions at its remote tip
+  to this checkout's own, so it never offers what `start` refuses. Commands keep this
+  checkout's copy, so a holder's retried `start` still resumes. `docs/INBOX.md` is
+  retired; `inbox-retired` reports one that survives, because `init` cannot delete what
+  it did not write.
 - Pause commits this checkout's whole tree, records `— paused: <why>` in the feature's
   `## Log`, pushes the branch and verifies the advertised tip. It keeps the claim and
   writes no status: paused work is unfinished, and a submission states the opposite. The
@@ -157,6 +163,13 @@ belong to the agent runner, not kit.
 - Acquisition pushes a unique empty receipt commit. `refs/kit/claims/<id>` preserves the
   attempt; `refs/kit/owned/<id>` preserves confirmed ownership across rebases. An unknown
   push outcome retains evidence; retry reconciles it with the remote.
+- A won or resumed claim tracks its own remote branch, written as config because the
+  remote-tracking ref may be absent. Pushes still name the refspec, `HEAD:refs/heads/<branch>`:
+  a bare push follows `remote.*.push` and can reach the trunk. The protocol pushes
+  each box commit until the first submission; after it, reopened or not, neither that
+  push nor `block` publishes, while `finish` and `pause`, the explicit handoff, still do.
+  A `Submit <id>` subject in HEAD's history, compared exactly rather than by `--grep`,
+  marks it; unreadable history counts as submitted.
 - Only a confirmed competing winner permits cleanup of an unchanged, unoccupied losing
   attempt. A worktree failure cannot undo a won claim. Receipt commits and their empty
   rebased equivalents are bookkeeping, not product work.
@@ -194,6 +207,15 @@ belong to the agent runner, not kit.
   tip; behind or diverged heads keep the remote answer, and unfetched objects give no
   count. Other checkouts' uncommitted ticks are excluded. Review and audit retain the
   published anchor, so an unpushed submission does not enter awaiting review.
+- Claimed items in yours, taken and blocked add `published: {done, total, moved}`, all
+  read from the tip advertised by the remote claims push to, so it is the same from every machine and
+  never uses local work. Otherwise `published_unavailable` names the cause: `offline`
+  (--offline or no remote), `unreachable`, `unfetched` (tip object absent) or
+  `unpublished` (the remote carries no such branch). The doc is found on the tip by id, as
+  the claim may rename it; none, several or unreadable is `unfetched`, never 0/0.
+  No fetch is added; `done`, `total` and `moved` keep their 0081 meaning. On the
+  holder's checkout, guidance names `git push` while its never-submitted claim is strictly ahead of
+  that tip. It is no audit check: being ahead between commit and push is healthy.
 - Board items carry an optional `worktree` path relative to the surveyed repo root,
   from the batched NUL-delimited worktree listing. Taken entries print it; guidance
   counts held claims and names `kit release <id>` for an absent agent. A checkout path
