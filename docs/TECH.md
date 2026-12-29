@@ -330,13 +330,14 @@ belong to the agent runner, not kit.
 
 - `docs/POLICY.md` is read from the trunk as this clone last fetched it, with no network
   call: the picked remote's default branch (its `HEAD`, else main or master), else local
-  main or master, else the branch checked out in the main worktree (the first entry of
-  `git worktree list --porcelain`). Never the current worktree's branch, so a plan, spike
-  or claim branch cannot carry its own policy. Each ref is probed alone with `rev-parse
-  --verify`, because one broken ref makes `show-ref` fail for all; a git failure other
-  than absent is `policy_invalid`. No trunk found, or no file on it, is no policy: no
-  gate, `KIT_ROLE` unread, review unreported. A merged change reaches a clone at its next
-  fetch.
+  main, else local master. Never a checked-out branch, in any worktree, so a plan, spike or
+  claim branch neither carries its own policy nor imposes one. A project without a remote
+  must name its trunk main or master for its policy to apply. Each candidate is listed
+  exactly with `for-each-ref`, because one broken ref makes `show-ref` fail for all, then
+  its commit is verified: a candidate that exists but cannot be read, or a git failure
+  other than absent, is `policy_invalid` and never falls through to the next. No trunk
+  found, or no file on it, is no policy: no gate, `KIT_ROLE` unread, review unreported. A
+  merged change reaches a clone at its next fetch.
 - The gate is skipped only when the command's own flag parse would print help, so
   `--help` as a flag's value or after `--` is gated.
 - The format is strict: `key: value` lines, blank lines and `#` headings ignored, and
@@ -355,7 +356,9 @@ belong to the agent runner, not kit.
   each remote branch citing an unintegrated feature, at its published tip, with the doc
   found by id (`tipDoc`), Submitted and not reached by the trunk. An unfetched tip or no
   single doc for the id is unknown; an unfetched trunk merge only over-counts. With no
-  remote, the board's local list is the count. Only a board whose action would be `start`
+  remote, the board's local list is the count. An advertised branch citing an id that no
+  readable feature matches is unknown too, never skipped. The count is advice and can
+  over-count until a fetch. Only a board whose action would be `start`
   is turned into `wait`; claimed work is never told to stop. `start` warns on stderr,
   which costs one more remote listing only when a policy exists.
 - `init` writes the policy only when `docs/features` did not exist before it ran, so a

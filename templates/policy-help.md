@@ -41,15 +41,18 @@ orchestrator that opens pull requests admits them. When the queue cannot be read
 offline, a remote that did not answer, an invalid policy — `review.state` is `unknown`,
 never `room`. The count reads each claim's published tip, finding the doc by id, so local
 work never changes it; a claim whose tip is not fetched, or that carries no single doc for
-its id, makes the state `unknown` until a fetch. Work already claimed is never told to stop.
+its id, or a claim branch no readable feature matches, makes the state `unknown` until a
+fetch. Work already claimed is never told to stop.
 
 ## Where kit reads it
 
 `kit init` writes `docs/POLICY.md` only when it creates the project, and it takes effect
 when the first round merges. An existing project opts in by merging the file; re-running
 `kit init` never adds it. Kit reads the trunk as this clone last fetched it — the remote's
-trunk branch, else the local trunk — never a branch's copy or the working tree, so an
-agent cannot widen its own rights by editing the file. Fetch to pick up a merged change.
+default branch, else local `main`, else local `master` — never a checked-out branch or the
+working tree, so an agent cannot widen its own rights by editing the file. A project
+without a remote must name its trunk `main` or `master` for its policy to apply. Fetch to
+pick up a merged change.
 
 ## Protecting the file
 

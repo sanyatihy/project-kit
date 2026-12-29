@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -101,12 +102,12 @@ func ParsePolicy(text string) (*Policy, error) {
 }
 
 // policyRev is the trunk revision the policy is read from, and the trunk's name: the
-// chosen remote's default branch as this clone last fetched it, else the local main or
-// master, else the branch checked out in the main worktree. Never the current
-// worktree's branch, so an agent on a plan, spike or claim branch cannot widen its own
-// rights by editing the file. No trunk found is no policy. Each ref is probed on its own,
-// so one broken ref elsewhere cannot hide the trunk, and a probe git cannot answer is an
-// error that keeps the gate shut. No network: a gate adds no round trip.
+// chosen remote's default branch as this clone last fetched it, else local main, else
+// master. Never a checked-out branch, so an agent on a plan, spike or claim branch cannot
+// widen its own rights by editing the file. No trunk found is no policy. Each ref is
+// probed on its own, so one broken ref elsewhere cannot hide the trunk, and a probe git
+// cannot answer is an error that keeps the gate shut. No network: a gate adds no round
+// trip.
 func (r *Repo) policyRev() (rev, name string, err error) {
 	if _, ok, err := r.probe("rev-parse", "--git-dir"); err != nil || !ok {
 		return "", "", nil // not a repository: nothing can be on a trunk
@@ -122,35 +123,37 @@ func (r *Repo) policyRev() (rev, name string, err error) {
 		}
 		for _, branch := range candidates {
 			ref := "refs/remotes/" + remote + "/" + branch
-			if _, ok, err := r.probe("rev-parse", "--verify", "--quiet", ref+"^{commit}"); err != nil || ok {
+			if found, err := r.policyRef(ref); err != nil || found {
 				return ref, branch, err
 			}
 		}
 	}
-	for _, branch := range []string{"main", "master", ""} {
-		if branch == "" {
-			// Neither conventional name: the main worktree's branch, which the first
-			// entry of the listing carries on its branch line.
-			listing, ok, err := r.probe("worktree", "list", "--porcelain")
-			if err != nil || !ok {
-				return "", "", fmt.Errorf("cannot list worktrees: %v", err)
-			}
-			main, _, _ := strings.Cut(listing, "\n\n")
-			for _, line := range strings.Split(main, "\n") {
-				if b, found := strings.CutPrefix(line, "branch refs/heads/"); found {
-					branch = b
-				}
-			}
-			if branch == "" {
-				return "", "", nil
-			}
-		}
+	// With no remote-tracking trunk, only the conventional names: the branch checked out
+	// anywhere may be a plan or spike, and its copy must not decide for anyone.
+	for _, branch := range []string{"main", "master"} {
 		ref := "refs/heads/" + branch
-		if _, ok, err := r.probe("rev-parse", "--verify", "--quiet", ref+"^{commit}"); err != nil || ok {
+		if found, err := r.policyRef(ref); err != nil || found {
 			return ref, branch, err
 		}
 	}
 	return "", "", nil
+}
+
+// policyRef reports whether a trunk candidate exists. A ref that exists and whose commit
+// cannot be read is an error, never absence, so a broken trunk keeps the gate shut rather
+// than falling through to another candidate.
+func (r *Repo) policyRef(ref string) (bool, error) {
+	out, ok, err := r.probe("for-each-ref", "--format=%(refname)", ref)
+	if err != nil || !ok {
+		return false, fmt.Errorf("cannot list %s: %v", ref, err)
+	}
+	if !slices.Contains(strings.Split(out, "\n"), ref) {
+		return false, nil
+	}
+	if _, ok, err := r.probe("rev-parse", "--verify", "--quiet", ref+"^{commit}"); err != nil || !ok {
+		return false, fmt.Errorf("%s exists but its commit cannot be read (%v)", ref, err)
+	}
+	return true, nil
 }
 
 // probe runs a git query whose exit status 1 means absent: ok is false then, and err is
@@ -166,7 +169,7 @@ func (r *Repo) probe(args ...string) (out string, ok bool, err error) {
 	switch {
 	case runErr == nil:
 		return strings.TrimSpace(stdout.String()), true, nil
-	case errors.As(runErr, &exit) && exit.ExitCode() == 1 && args[0] != "worktree":
+	case errors.As(runErr, &exit) && exit.ExitCode() == 1:
 		return "", false, nil
 	}
 	detail := strings.TrimSpace(stderr.String())
@@ -321,7 +324,18 @@ func (r *Repo) publishedReviews() (count int, why string) {
 	}
 	heads, _ := r.remoteHeads()
 	trunk := r.integrationRef()
-	for _, f := range r.reviewFeatures(heads) {
+	features := r.reviewFeatures(heads)
+	// Every advertised claim must belong to a feature the count can read; one it cannot
+	// match may be a submission, so the queue is unknown rather than short.
+	for _, name := range heads {
+		if r.isTrunk(name) || idListRe.FindString(name) == "" {
+			continue
+		}
+		if !slices.ContainsFunc(features, func(f *Feature) bool { return f.ID != "" && mentionsAny(name, claimIDs(f)) }) {
+			return 0, name + " cites no feature this checkout can read, so whether it awaits review is unknown — run git fetch"
+		}
+	}
+	for _, f := range features {
 		if f.ID == "" || IsSubmitted(r.integratedStatuses()[f.Rel]) {
 			continue
 		}

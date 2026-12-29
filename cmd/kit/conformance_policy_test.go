@@ -292,26 +292,70 @@ func TestThePolicyIsReadFromThePickedRemotesDefaultBranch(t *testing.T) {
 	a.runAs(nil, "new", "Eighth").fails(2).errHas("role_refused", "docs/POLICY.md on main")
 }
 
-// localDevelop is a project with no remote whose trunk is develop, carrying the policy.
-func localDevelop(t *testing.T) *project {
+// localProject is a project with no remote, its trunk named trunk, carrying 0007 and
+// whatever kit init wrote, policy included.
+func localProject(t *testing.T, trunk string) *project {
 	t.Helper()
 	p := setUp(t)
-	p.git("checkout", "-q", "-b", "develop")
+	p.git("checkout", "-q", "-b", trunk)
 	feature(p, "0007", "widget", "A widget", "Draft", "- [ ] Build it")
 	p.commitAll("the plan and policy")
 	return p
 }
 
-func TestThePolicyIsNeverReadFromTheCurrentWorktreesBranch(t *testing.T) {
+func TestThePolicyIsNeverReadFromACheckedOutBranch(t *testing.T) {
 	t.Parallel()
+	// A plan or spike, in a linked worktree or in the main one, cannot delete its way out.
 	for _, branch := range []string{"plan/round", "spike/try"} {
-		p := localDevelop(t)
-		p.git("worktree", "add", "-q", "-b", branch, p.path(".worktrees/"+strings.ReplaceAll(branch, "/", "-")))
-		w := projectAt(t, p.path(".worktrees/"+strings.ReplaceAll(branch, "/", "-")))
-		// Its own copy says nothing that could open the gate.
+		p := localProject(t, "main")
+		dir := p.path(".worktrees/" + strings.ReplaceAll(branch, "/", "-"))
+		p.git("worktree", "add", "-q", "-b", branch, dir)
+		w := projectAt(t, dir)
 		w.git("rm", "-q", "docs/POLICY.md")
 		w.commitAll("drop the policy here")
-		w.runAs(nil, "new", "Eighth").fails(2).errHas("role_refused", "docs/POLICY.md on develop")
+		w.runAs(nil, "new", "Eighth").fails(2).errHas("role_refused", "docs/POLICY.md on main")
+	}
+	p := localProject(t, "main")
+	p.git("checkout", "-q", "-b", "spike/main-checkout")
+	p.git("rm", "-q", "docs/POLICY.md")
+	p.commitAll("drop the policy in the main worktree")
+	p.runAs(nil, "new", "Eighth").fails(2).errHas("role_refused", "docs/POLICY.md on main")
+
+	// And a spike's policy gates nobody while the trunk carries none.
+	q := localProject(t, "main")
+	q.git("rm", "-q", "docs/POLICY.md")
+	q.commitAll("no policy on the trunk")
+	q.git("checkout", "-q", "-b", "spike/policy")
+	q.write("docs/POLICY.md", "review slots: 3\n")
+	q.commitAll("a policy on a spike")
+	q.runAs(nil, "new", "Eighth").ok()
+	other := q.path(".worktrees/other")
+	q.git("worktree", "add", "-q", "-b", "spike/other", other, "main")
+	projectAt(t, other).runAs(nil, "new", "Ninth").ok()
+}
+
+func TestWithoutARemoteOnlyMainOrMasterCarriesThePolicy(t *testing.T) {
+	t.Parallel()
+	localProject(t, "master").runAs(nil, "new", "Eighth").fails(2).errHas("role_refused", "docs/POLICY.md on master")
+	localProject(t, "develop").runAs(nil, "new", "Eighth").ok()
+}
+
+func TestABrokenTrunkRefKeepsTheGateShut(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	// origin/main exists and its commit is missing: never absence, so the local main
+	// (which carries the policy a lead passes) is not consulted instead.
+	a.write(".git/refs/remotes/origin/main", "1234567890123456789012345678901234567890\n")
+	a.runAs([]string{"KIT_ROLE=lead"}, "new", "Eighth").fails(2).errHas("policy_invalid", "commit cannot be read")
+}
+
+func TestAnUnmatchedClaimBranchMakesTheReviewCapUnknown(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.git("push", "-q", "origin", "HEAD:refs/heads/work/0042")
+	plan := a.plan("next", "--json")
+	if plan.Review == nil || plan.Review.State != "unknown" || !strings.Contains(plan.Review.Why, "work/0042") {
+		t.Fatalf("unmatched claim: review = %+v", plan.Review)
 	}
 }
 
