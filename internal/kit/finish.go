@@ -68,6 +68,9 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 	if !r.Mine(id) {
 		return nil, fmt.Errorf("finish %s from its owning feature checkout: cd %s", id, r.WorktreePath(f.ClaimBranch()))
 	}
+	if err := r.refuseNotOwner(f, r.HeadBranch(), "finish"); err != nil {
+		return nil, err
+	}
 	if IsSubmitted(r.integratedStatuses()[f.Rel]) {
 		return nil, fmt.Errorf("%s is integrated; return to an updated trunk checkout and run kit next", id)
 	}

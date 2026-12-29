@@ -130,6 +130,8 @@ func gitEnv(extra ...string) []string {
 		// GIT_CONFIG_COUNT is a third mechanism that the two /dev/null settings do
 		// not cover, so it needs zeroing separately.
 		"GORACE=atexit_sleep_ms=0",
+		// An actor in the developer's environment would own every fixture's claims.
+		"KIT_ACTOR=",
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_CONFIG_COUNT=0",
 		"GIT_AUTHOR_NAME=kit tests", "GIT_AUTHOR_EMAIL=kit@example.invalid",
 		"GIT_COMMITTER_NAME=kit tests", "GIT_COMMITTER_EMAIL=kit@example.invalid",

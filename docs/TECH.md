@@ -365,6 +365,36 @@ belong to the agent runner, not kit.
   re-run never imposes a gate nobody reviewed. The conformance harness's `run` sets
   `KIT_ROLE=lead`, because most fixtures commit what init wrote; role tests use `runAs`.
 
+## Actors
+
+- `KIT_ACTOR` names the agent (0100), self-asserted and checked only as one trailer line
+  with no surrounding space. Unset or empty, every rule below is skipped and a claim stays
+  bound to the clone. `internal/kit/owner.go` holds all of it.
+- The claim receipt, and the Submit that first commits a harvested doc, carry
+  `Kit-Actor: <name>`. The owner of a harvested claim is the actor whose `finish` first
+  publishes it. `receiptAt` reads the owner: the newest receipt for the id in the claim
+  tip's whole ancestry in topological order, or failing one the newest `Submit <id>`
+  naming an actor. A re-acquisition descends from any older receipt, and a checkpoint
+  merge plus the fast-forward after it leave the receipt off the first-parent line.
+  Commits since the trunk are read first. Subjects and the trailer are parsed in Go, so
+  neither grep nor trailer config changes the answer.
+- Unknown is not unnamed: a tip this clone has not fetched, or a shallow history holding
+  no receipt, is an error naming `git fetch` or `git fetch --unshallow`.
+- `ownerRefusal` is the one decision. A caller naming no actor always passes; a named
+  caller is refused another actor's claim (`not_owner`) and one whose owner is unknown.
+  The board decides through it (`heldBy`) for `yours`, `mine`, `claiming`, awaiting-review
+  `mine` and retained claims, and reports an unknown owner in `taken` with what to fetch.
+- A retried claim checks the exact receipt it reuses, in `resumeClaim` and
+  `prepareClaim`. A confirmed receipt naming the caller is trusted only while the remote
+  tip records the same owner, and a named claim whose local branch lacks the remote tip
+  refuses to resume rather than fast-forward. In a clone with no receipt, a remote claim
+  naming the caller is adopted: the branch is made at the remote tip, the receipt becomes
+  this clone's `refs/kit/claims/<id>`, and the claim resumes as `recovered`.
+- `pause`, `release`, `submit` and `finish` refuse before touching anything unless a named
+  caller owns every copy they could act on: the remote tip (fetched when missing; an
+  unreadable remote is `remote_unreachable`), this clone's branch and its receipt.
+- `next --json` items with a claim carry `owner` when one is recorded and readable.
+
 ## Verification and release
 
 ```sh

@@ -75,6 +75,11 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 			"make them match — rename the file, or fix the id: — then claim again"}
 	}
 
+	actor, err := Actor()
+	if err != nil {
+		return nil, err
+	}
+
 	if err := r.remoteAnswers(); err != nil {
 		return nil, err
 	}
@@ -133,7 +138,13 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 	if err != nil {
 		return nil, err
 	}
-	if res, handled, err := r.resumeClaim(target, remote); handled {
+	if res, handled, err := r.resumeClaim(target, remote, actor); handled {
+		if res != nil {
+			res.Recovered = true
+		}
+		return res, err
+	}
+	if res, handled, err := r.adoptOwnClaim(target, remote, actor); handled {
 		if res != nil {
 			res.Recovered = true
 		}
@@ -214,7 +225,7 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 			then})
 	}
 
-	attempt, err := r.prepareClaim(target)
+	attempt, err := r.prepareClaim(target, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +234,7 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 		out, pushErr := r.gitRun("push", "--porcelain", "--force-with-lease="+ref+":", remote, attempt+":"+ref)
 		if pushFlag(out, ref) != pushCreated {
 			fresh := &Repo{Root: r.Root}
-			if res, handled, err := fresh.resumeClaim(target, remote); handled {
+			if res, handled, err := fresh.resumeClaim(target, remote, actor); handled {
 				return res, err
 			}
 			// Without a creation acknowledgement, retain the receipt until a new read

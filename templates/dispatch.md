@@ -14,7 +14,8 @@ and codes are bound in `kit help compatibility`.
      deduplicates its own launches: a `recovered` claim may already have an agent.
    - exit 0, `checkout_ready: false`: the claim is held but there is nowhere to work.
      Do not launch; `fix` says what blocks the worktree.
-   - exit 1 (`not_yours`): choose other work.
+   - exit 1 (`not_yours`): choose other work. `not_owner` means another actor owns
+     the claim, even in this clone.
    - exit 2 (`refused`): act on `code`. `stale_checkout`: update the trunk checkout
      with `git pull --ff-only`. `remote_unreachable` or `publication_unconfirmed`:
      retry from the same clone later. `other`: report `fix` to a human.
@@ -30,6 +31,18 @@ and codes are bound in `kit help compatibility`.
      retry revalidates without a duplicate submission.
 
 Kit has no retry policy. Whether and when to retry depends on the dispatcher's deadline.
+
+## Naming agents
+
+Set a distinct `KIT_ACTOR` per agent, for example `worker-3@gb10`. A claim records the
+actor that made it, and only that actor recovers it: in its own clone, or on another
+machine, where `start` makes its worktree from the remote tip. `pause`, `release`,
+`submit` and `finish` refuse `not_owner` to any other actor. An actor name is one agent
+at a time; running it twice is the orchestrator's bug, and kit cannot tell the two apart.
+A dead worker is restarted under its own name; kit does not hand a claim to another.
+
+Without `KIT_ACTOR`, and for claims made before it, a claim belongs to the clone that
+made it. Finish or release those older claims before running a fleet.
 
 ## Not kit's
 

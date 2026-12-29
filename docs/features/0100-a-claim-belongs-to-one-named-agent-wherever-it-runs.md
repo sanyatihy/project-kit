@@ -1,9 +1,9 @@
 ---
 id: 0100
 title: A claim belongs to one named agent, wherever it runs
-status: Draft
+status: Submitted
 created: 2026-12-28
-submitted:
+submitted: 2026-12-29
 needs: 0097
 ---
 
@@ -45,9 +45,19 @@ machine cannot pick its own claim back up.
 
 ## Tasks
 
-- [ ] claim and harvest commits carry `Kit-Actor:` when `KIT_ACTOR` is set, and `next --json` items carry `owner`
-- [ ] a retried `start` recovers only for the owning actor, proven by two actors in one clone
-- [ ] the owning actor recovers its claim from another clone, proven by a two-clone conformance test
-- [ ] kit writes on a claim refuse `not_owner` for any other actor, and unnamed actors and older claims keep today's rules
+- [x] claim and harvest commits carry `Kit-Actor:` when `KIT_ACTOR` is set, and `next --json` items carry `owner`
+- [x] a retried `start` recovers only for the owning actor, proven by two actors in one clone
+- [x] the owning actor recovers its claim from another clone, proven by a two-clone conformance test
+- [x] kit writes on a claim refuse `not_owner` for any other actor, and unnamed actors and older claims keep today's rules
+- [x] review: a retried claim checks the exact receipt it reuses, a named receipt is trusted only while the remote tip records the same owner, a named claim behind its remote refuses to resume, and writes read the owner at the remote tip
+- [x] review: a claim checkpoint-merged into the trunk keeps its owner in every clone
+- [x] review: `next` never reports another actor's claim as the reader's
+- [x] review: one ownership decision reads the owner from the claim's whole ancestry whatever the config, treats an unfetched or shallow owner as unknown, decides every board section, and a release checks every copy it would delete
+- [x] review: a refusal over another actor's claim, or an unknown owner, tells the agent to leave it and never change `KIT_ACTOR`, and leaves restarting a dead owner to the orchestrator
+- [x] review: the protocol's role rule also covers `KIT_ACTOR`: set by whoever started the agent, never changed by it, one name one agent
 
 ## Log
+
+- 2026-12-29 — the owner rules live in `internal/kit/owner.go` rather than `claims.go`,
+  and the harvest trailer is written by the Submit that first commits a harvested doc,
+  because harvest itself commits nothing in a repository with history.

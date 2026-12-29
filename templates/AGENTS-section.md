@@ -52,10 +52,10 @@ Plan when asked. For work that began without a plan, use the spike route below.
    "<outcome>"` before finishing and fill Problem and Design; finish commits the doc
    with the submission. Do not turn a pending plan into a spike to bypass approval.
    `kit harvest --nothing "<what it showed>"` records a discarded spike.
-9. `KIT_ROLE` is set by whoever started you; never set or change it yourself. On
-   `role_refused`, do not retry under another role: ask with `kit block <id>
-   "<question>"` or report to whoever started you. When `kit next` says to wait because
-   review is full, start no new work.
+9. `KIT_ROLE` and `KIT_ACTOR` are set by whoever started you; never set or change them
+   yourself. One actor name is one agent. On `role_refused` or `not_owner`, do not retry
+   under another role or name: ask with `kit block <id> "<question>"` or report to whoever
+   started you. When `kit next` says to wait because review is full, start no new work.
 
 ### Doing the work
 
