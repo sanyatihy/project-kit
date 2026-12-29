@@ -1,9 +1,9 @@
 ---
 id: 0098
 title: Agents work under a role that a reviewed policy defines
-status: Draft
+status: Submitted
 created: 2026-12-28
-submitted:
+submitted: 2026-12-29
 needs: 0097
 ---
 
@@ -50,10 +50,14 @@ agents cannot rewrite.
 
 ## Tasks
 
-- [ ] `docs/POLICY.md` is parsed strictly from the trunk, and an invalid or unreadable copy refuses role-gated writes with a code
-- [ ] one table gates operations by role, an unset role is a worker, and no policy on the trunk means no gate
-- [ ] a full or unreadable review queue makes `next` say wait or unknown, and `start` warns
-- [ ] `kit init` writes the policy for a new project only, and `kit help policy` documents roles, the cap and the forge settings that protect the file
+- [x] `docs/POLICY.md` is parsed strictly from the trunk, and an invalid or unreadable copy refuses role-gated writes with a code
+- [x] one table gates operations by role, an unset role is a worker, and no policy on the trunk means no gate
+- [x] a full or unreadable review queue makes `next` say wait or unknown, and `start` warns
+- [x] `kit init` writes the policy for a new project only, and `kit help policy` documents roles, the cap and the forge settings that protect the file
+- [x] review: only a real help request skips the gate, and the policy is read from the picked remote's default branch, else local main or master, else the main worktree's branch, never the current worktree's, with each ref probed so a git failure keeps the gate shut
+- [x] review: the review cap counts submissions by each claim's published tip and doc id, and an unreadable or ambiguous tip makes it unknown
+- [x] final review: without a remote only local main or master carries the policy, a trunk ref that exists but cannot be read is `policy_invalid`, and an advertised claim the count cannot match makes review unknown
+- [x] the protocol tells an agent never to set or change `KIT_ROLE`, to block or report on `role_refused`, and to start nothing while review is full, and the refusal addresses the agent instead of inviting it to escalate
 
 ## Open questions
 

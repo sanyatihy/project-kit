@@ -186,6 +186,10 @@ func Stacks(templates fs.FS) []string {
 // means detect it; detection returning nothing means no CI file is written at all.
 func Init(templates fs.FS, root, stack, forge, kitVersion string) (*Result, error) {
 	res := &Result{}
+	// Only a project this run creates gets the default policy. An existing one opts in by
+	// merging the file, so a re-run never imposes a gate nobody reviewed (0098).
+	_, statErr := os.Stat(filepath.Join(root, featureDirs[0]))
+	newProject := os.IsNotExist(statErr)
 
 	if _, err := os.Stat(root); os.IsNotExist(err) {
 		if err := os.MkdirAll(root, 0o755); err != nil {
@@ -263,6 +267,12 @@ func Init(templates fs.FS, root, stack, forge, kitVersion string) (*Result, erro
 	if err := place(templates, ignoreFor(stack), filepath.Join(root, ".gitignore"), root,
 		map[string]string{"name": filepath.Base(root)}, res); err != nil {
 		return nil, err
+	}
+
+	if newProject {
+		if err := place(templates, "templates/POLICY.md", filepath.Join(root, PolicyPath), root, nil, res); err != nil {
+			return nil, err
+		}
 	}
 
 	featuresDir := FindFeaturesDir(root)

@@ -52,53 +52,57 @@ Plan when asked. For work that began without a plan, use the spike route below.
    "<outcome>"` before finishing and fill Problem and Design; finish commits the doc
    with the submission. Do not turn a pending plan into a spike to bypass approval.
    `kit harvest --nothing "<what it showed>"` records a discarded spike.
+9. `KIT_ROLE` is set by whoever started you; never set or change it yourself. On
+   `role_refused`, do not retry under another role: ask with `kit block <id>
+   "<question>"` or report to whoever started you. When `kit next` says to wait because
+   review is full, start no new work.
 
 ### Doing the work
 
-9. Read the feature doc for its design and `docs/TECH.md` for the system it changes.
+10. Read the feature doc for its design and `docs/TECH.md` for the system it changes.
    Read `kit help go-checklist` or `kit help python-checklist` before writing code.
-10. Do the first unticked Tasks box. Tick it in the commit implementing it, then continue
+11. Do the first unticked Tasks box. Tick it in the commit implementing it, then continue
     to the next box until the feature is ready for review or blocked. One box, one commit;
     the subject names the outcome. Explain only what the diff and feature doc cannot.
     Until the feature's first submission, push each box commit with `git push <remote>
     HEAD:refs/heads/<claim branch>`, as `kit next` prints it: the push is how every other
     machine reads its progress. After it, even reopened, neither these pushes nor `kit block`
     publish; `kit finish` does, and `kit pause` stays the explicit handoff.
-11. State assumptions and an observable definition of done before coding; verify it.
+12. State assumptions and an observable definition of done before coding; verify it.
     Change only what the task requires. Match the project's style and avoid speculative
     abstractions or adjacent cleanup.
-12. Discovered work becomes a task box, a new feature, or a BACKLOG entry. Append a box
+13. Discovered work becomes a task box, a new feature, or a BACKLOG entry. Append a box
     unless it blocks the work below. Revise an incorrect task in its own commit with
     the reason in Log; never silently delete unfinished work.
-13. Use `kit drop <id> "<why>"` for a plan that should not be built. Use `kit release
+14. Use `kit drop <id> "<why>"` for a plan that should not be built. Use `kit release
     <id>` to surrender untouched work. To pause work with changes, run `kit pause
     "<why>"`: it commits the tree, records the reason, pushes and names what remains,
     keeping the claim. Then open the pull request unfinished.
-14. Never put real secrets in docs. Name the variable and where its value lives.
+15. Never put real secrets in docs. Name the variable and where its value lives.
     Only `kit submit`, `kit drop`, `kit reopen`, `kit park` and `kit activate` write
     status and submitted fields.
 
 ### Finishing and review
 
-15. Before submitting, move durable facts to `docs/TECH.md`; leave only changes to the
+16. Before submitting, move durable facts to `docs/TECH.md`; leave only changes to the
     plan in Log, which may be empty. Put validation and review context in the PR.
-16. Run `kit finish -- <gate argv>` with the project's actual gate executable and arguments.
+17. Run `kit finish -- <gate argv>` with the project's actual gate executable and arguments.
     It requires complete tasks and a clean tree, runs the gate and strict online audit,
     submits, and verifies the push. A failed or incomplete check is not a pass. Explicit offline
     audits cover local checks only; complete the online audit before handing off to review.
-17. Push the branch, open the pull request, and hand it to the human reviewer.
+18. Push the branch, open the pull request, and hand it to the human reviewer.
     `submit` records readiness for review; the feature is integrated only after merge.
     You never merge your own work.
     With no remote or forge access, report the incomplete PR handoff and preserve the branch.
     Review waits apply to that feature. Return to a clean, updated trunk checkout, run
     `kit next`, and continue independent approved work without waiting for that merge.
-18. For review changes before merge, add a Tasks box naming each change, tick it in the
+19. For review changes before merge, add a Tasks box naming each change, tick it in the
     commit that makes it, and run `kit finish` again; no reopen is needed. Run `kit
     reopen <id> "<why>"` only to revise the plan itself. A prose-only revision that
     leaves Tasks and every other file untouched needs no Log entry, and `kit finish`
     skips the gate for it. A Submitted doc on the trunk is frozen history; further
     changes need a new doc citing it.
-19. After any merge, return to a trunk checkout, pull with --ff-only, then run
+20. After any merge, return to a trunk checkout, pull with --ff-only, then run
     `kit audit` and `kit next`. Dependencies unlock only once their merged work is here.
     Release your retained merged claims with `kit release`; custom checkouts are preserved.
     A Draft may merge as a checkpoint: its claim carries on, so merge the trunk into it
