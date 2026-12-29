@@ -330,3 +330,28 @@ func TestANamedClaimBehindItsRemoteRefusesToResume(t *testing.T) {
 		t.Errorf("the reconciled branch reads %v", got)
 	}
 }
+
+func TestACheckpointMergedClaimKeepsItsOwner(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+	a.runAs("worker-1", "claim", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.write("progress.txt", "checkpoint\n")
+	w.commitAll("Checkpoint the widget")
+	w.git("push", "-q", "origin", "HEAD:refs/heads/work/0007")
+	a.git("merge", "-q", "--no-ff", "--no-edit", "work/0007")
+	a.git("push", "-q", "origin", "main")
+	b.git("pull", "-q", "--ff-only", "origin", "main")
+
+	if owner, _ := ownerOf(t, b.plan("next", "--json"), "0007"); owner != "worker-1" {
+		t.Errorf("the board in another clone reports owner %q after a checkpoint", owner)
+	}
+	if got := startAs(b, "worker-1", 0, "0007"); got["outcome"] != "recovered" {
+		t.Fatalf("the owner cannot recover a checkpointed claim: %v", got)
+	}
+	resumed := b.claimWorktree("work/0007")
+	resumed.runAs("worker-2", "pause", "not mine").fails(2).errHas("only its owner may pause", "worker-1")
+	if got := startAs(b, "worker-2", 1, "0007"); got["code"] != "not_owner" {
+		t.Errorf("another actor in the recovering clone reads %v", got)
+	}
+}

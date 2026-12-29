@@ -72,23 +72,31 @@ func actorCommits(out string) []actorCommit {
 	return commits
 }
 
-// claimCommit is the commit that created the claim on id at rev: the oldest commit on
-// rev's first-parent line since the trunk whose subject is the claim receipt or the Submit
-// of that id. First-parent, so a trunk merged into the claim cannot lend it another
-// feature's receipt. Empty when none is found, which is also the answer for a revision
-// this clone cannot read.
+// claimCommit is the commit that created the claim on id at rev: the newest claim receipt
+// for id on rev's first-parent line, or the newest Submit of id naming an actor, which is
+// how a harvested claim records its owner. First-parent, so a trunk merged into the claim
+// cannot lend it another feature's receipt. Unbounded by the trunk, so a claim merged into
+// it as a checkpoint keeps its owner; the commits since the trunk are read first, and only
+// a claim with no receipt there costs the whole line. Subjects are compared here, never
+// with --grep, whose meaning user config changes. Empty when none is found, which is also
+// the answer for a revision this clone cannot read.
 func (r *Repo) claimCommit(id, rev string) (sha, subject, owner string) {
-	trunk := r.trunkRef()
-	if trunk == "" || rev == "" {
+	if rev == "" {
 		return "", "", ""
 	}
-	out, err := r.gitRun("log", "--first-parent", "--reverse", actorFormat, trunk+".."+rev)
-	if err != nil {
-		return "", "", ""
+	ranges := []string{rev}
+	if trunk := r.trunkRef(); trunk != "" {
+		ranges = []string{trunk + ".." + rev, rev}
 	}
-	for _, c := range actorCommits(out) {
-		if strings.HasPrefix(c.subject, claimSubject(id)) || c.subject == "Submit "+id {
-			return c.sha, c.subject, c.actor
+	for _, span := range ranges {
+		out, err := r.gitRun("log", "--first-parent", actorFormat, span)
+		if err != nil {
+			return "", "", ""
+		}
+		for _, c := range actorCommits(out) {
+			if strings.HasPrefix(c.subject, claimSubject(id)) || (c.subject == "Submit "+id && c.actor != "") {
+				return c.sha, c.subject, c.actor
+			}
 		}
 	}
 	return "", "", ""
@@ -97,21 +105,11 @@ func (r *Repo) claimCommit(id, rev string) (sha, subject, owner string) {
 // claimSubject opens the subject of every claim receipt for id.
 func claimSubject(id string) string { return "Kit claim " + id + " " }
 
-// ClaimOwner is the actor that owns the claim branch on f, "" for a claim made without
-// one, made before actors existed, or that this clone cannot read.
+// ClaimOwner is the actor that owns the claim branch on f, as this clone last saw it: ""
+// for a claim made without one, made before actors existed, or that this clone cannot read.
 func (r *Repo) ClaimOwner(f *Feature, branch string) string {
-	rev := r.claimProgressRev(branch)
-	if sha, _, owner := r.claimCommit(f.ID, rev); sha != "" {
-		return owner
-	}
-	// A claim merged into the trunk as a checkpoint has its receipt there, out of reach
-	// of the walk above; the clone that made it still holds the receipt.
-	if branch == f.ClaimBranch() {
-		if attempt := r.attempt(f.ID); attempt != "" && rev != "" && r.reaches(attempt, rev) {
-			return r.actorOn(attempt)
-		}
-	}
-	return ""
+	_, _, owner := r.claimCommit(f.ID, r.claimProgressRev(branch))
+	return owner
 }
 
 // checkReceipt is run on the exact receipt a claim is about to reuse, so no acquisition
