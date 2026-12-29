@@ -187,6 +187,11 @@ func Survey(r *Repo) Plan {
 	plan := NewPlan()
 	plan.Branch = r.HeadBranch()
 	plan.Claiming = r.HeldClaim()
+	if f := r.FeatureByID(plan.Claiming); f != nil && plan.Branch != "" {
+		if !r.yoursOnBoard(f, plan.Branch) {
+			plan.Claiming = ""
+		}
+	}
 	plan.Spike = spikeBranch(r, plan.Branch)
 	if plan.Spike != "" {
 		intent, _ := r.WorkIntent()
@@ -210,7 +215,7 @@ func Survey(r *Repo) Plan {
 			Doc:    waiting.Feature.Rel,
 			Branch: waiting.Branch,
 			Since:  waiting.Since,
-			Mine:   waiting.Mine,
+			Mine:   waiting.Mine && r.yoursOnBoard(waiting.Feature, waiting.Branch),
 		})
 	}
 	for _, f := range r.ActiveFeatures() {
@@ -257,15 +262,16 @@ func Survey(r *Repo) Plan {
 			claim = claims[0]
 			item.Branch = claim
 		}
+		// Another actor's claim, or one whose owner is unknown, is not this agent's, even
+		// standing in its worktree (0100).
+		yours, unknownOwner := true, ""
 		if claim != "" {
-			item.Owner = r.ClaimOwner(f, claim)
+			item.Owner, yours, unknownOwner = r.heldBy(f, claim)
 		}
-		// Another actor's claim is not this agent's, even standing in its worktree (0100).
-		foreign := r.ownedByAnother(item.Owner)
-		if item.Mine = r.Mine(f.ID) && !foreign; item.Mine {
+		if item.Mine = r.Mine(f.ID) && yours; item.Mine {
 			plan.Claiming = f.ID
 			item.Branch = r.HeadBranch()
-		} else if foreign && plan.Claiming == f.ID {
+		} else if !yours && plan.Claiming == f.ID {
 			plan.Claiming = ""
 		}
 		if path := r.claimWorktrees[item.Branch]; path != "" {
@@ -327,6 +333,9 @@ func Survey(r *Repo) Plan {
 				plan.Yours = append(plan.Yours, item)
 			} else if claim != "" {
 				item.ClaimedBy = claim
+				if unknownOwner != "" {
+					item.WaitingOn = unknownOwner
+				}
 				plan.Taken = append(plan.Taken, item)
 			} else if f.Status != StatusDraft {
 				// `claim` refuses any status it does not know, so offering one here would
@@ -407,7 +416,7 @@ func Survey(r *Repo) Plan {
 			continue
 		}
 		for _, branch := range r.Claims(f.ID) {
-			if branch != r.HeadBranch() && r.hasRef("refs/heads/"+branch) {
+			if branch != r.HeadBranch() && r.hasRef("refs/heads/"+branch) && r.yoursOnBoard(f, branch) {
 				plan.Retained = append(plan.Retained, Item{ID: f.ID, Title: f.Title, Status: f.Status, Doc: f.Rel, Branch: branch})
 				break
 			}

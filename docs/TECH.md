@@ -333,23 +333,28 @@ belong to the agent runner, not kit.
   bound to the clone. `internal/kit/owner.go` holds all of it.
 - The claim receipt, and the Submit that first commits a harvested doc, carry
   `Kit-Actor: <name>`. The owner of a harvested claim is the actor whose `finish` first
-  publishes it. The owner is the newest receipt for the id on the claim tip's first-parent
-  line, or failing one the newest `Submit <id>` naming an actor; subjects are compared in Go.
-  First-parent, so a merged-in trunk lends no other feature's receipt; unbounded by the
-  trunk, so a checkpoint merge keeps the owner. Commits since the trunk are read first.
-- The owner is checked on the exact receipt a retried claim reuses, in `resumeClaim` and
-  `prepareClaim`: another actor's is `not_yours` with code `not_owner`. A confirmed
-  receipt naming the caller is trusted only while the remote tip records the same owner,
-  and a named claim whose local branch lacks the remote tip refuses to resume rather than
-  fast-forward. In a clone with no receipt, a remote claim naming the caller is adopted:
-  the branch is made at the remote tip (a local branch must contain it), the receipt
-  becomes this clone's `refs/kit/claims/<id>`, and the claim resumes as `recovered`.
-- `pause`, `release`, `submit` and `finish` refuse `not_owner` (exit 2) when both the
-  caller and the claim name actors and they differ, after each command's own checks. With
-  a remote, the owner is read at the claim's remote tip, fetched when missing. A tip that
-  cannot be read is `remote_unreachable`, never ownerless.
+  publishes it. `receiptAt` reads the owner: the newest receipt for the id in the claim
+  tip's whole ancestry in topological order, or failing one the newest `Submit <id>`
+  naming an actor. A re-acquisition descends from any older receipt, and a checkpoint
+  merge plus the fast-forward after it leave the receipt off the first-parent line.
+  Commits since the trunk are read first. Subjects and the trailer are parsed in Go, so
+  neither grep nor trailer config changes the answer.
+- Unknown is not unnamed: a tip this clone has not fetched, or a shallow history holding
+  no receipt, is an error naming `git fetch` or `git fetch --unshallow`.
+- `ownerRefusal` is the one decision. A caller naming no actor always passes; a named
+  caller is refused another actor's claim (`not_owner`) and one whose owner is unknown.
+  The board decides through it (`heldBy`) for `yours`, `mine`, `claiming`, awaiting-review
+  `mine` and retained claims, and reports an unknown owner in `taken` with what to fetch.
+- A retried claim checks the exact receipt it reuses, in `resumeClaim` and
+  `prepareClaim`. A confirmed receipt naming the caller is trusted only while the remote
+  tip records the same owner, and a named claim whose local branch lacks the remote tip
+  refuses to resume rather than fast-forward. In a clone with no receipt, a remote claim
+  naming the caller is adopted: the branch is made at the remote tip, the receipt becomes
+  this clone's `refs/kit/claims/<id>`, and the claim resumes as `recovered`.
+- `pause`, `release`, `submit` and `finish` refuse before touching anything unless a named
+  caller owns every copy they could act on: the remote tip (fetched when missing; an
+  unreadable remote is `remote_unreachable`), this clone's branch and its receipt.
 - `next --json` items with a claim carry `owner` when one is recorded and readable.
-  Another actor's claim is never `yours`, `mine` or `claiming`, even read in its worktree.
 
 ## Verification and release
 

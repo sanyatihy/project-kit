@@ -341,6 +341,12 @@ func TestACheckpointMergedClaimKeepsItsOwner(t *testing.T) {
 	w.git("push", "-q", "origin", "HEAD:refs/heads/work/0007")
 	a.git("merge", "-q", "--no-ff", "--no-edit", "work/0007")
 	a.git("push", "-q", "origin", "main")
+	// The owner then brings the trunk in, which fast-forwards the claim onto the merge.
+	w.git("merge", "-q", "--no-edit", "main")
+	w.git("push", "-q", "origin", "HEAD:refs/heads/work/0007")
+	if w.gitOut(nil, "rev-parse", "HEAD") != a.gitOut(nil, "rev-parse", "main") {
+		t.Fatal("the trunk merge did not fast-forward the claim")
+	}
 	b.git("pull", "-q", "--ff-only", "origin", "main")
 
 	if owner, _ := ownerOf(t, b.plan("next", "--json"), "0007"); owner != "worker-1" {
@@ -381,5 +387,142 @@ func TestTheBoardDoesNotGiveAnotherActorsClaimToTheReader(t *testing.T) {
 		if len(plan.Yours) != 1 || plan.Claiming != "0007" {
 			t.Errorf("actor %q lost its own claim: yours %+v, claiming %q", actor, plan.Yours, plan.Claiming)
 		}
+	}
+}
+
+func TestTheOwnerIsReadWhateverTheTrailerConfig(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.git("config", "trailer.separators", "=")
+	a.runAs("worker-1", "claim", "0007").ok()
+	if got := startAs(a, "worker-2", 1, "0007"); got["code"] != "not_owner" {
+		t.Errorf("trailer config hid the owner: %v", got)
+	}
+	if owner, _ := ownerOf(t, a.plan("next", "--json"), "0007"); owner != "worker-1" {
+		t.Errorf("the board reports owner %q under trailer config", owner)
+	}
+}
+
+func TestAShallowCloneDoesNotReadAClaimAsUnnamed(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.runAs("worker-1", "claim", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.write("progress.txt", "past the receipt\n")
+	w.commitAll("Progress past the receipt")
+	w.git("push", "-q", "origin", "HEAD:refs/heads/work/0007")
+
+	origin := a.gitOut(nil, "remote", "get-url", "origin")
+	dir := filepath.Join(t.TempDir(), "shallow")
+	gitIn(t, filepath.Dir(dir), "clone", "-q", "--depth", "1", "--no-single-branch", "file://"+origin, dir)
+	c := projectAt(t, dir)
+	for _, actor := range []string{"worker-1", "worker-2"} {
+		c.runAs(actor, "start", "0007", "--json").fails(2).has("fetch --unshallow")
+	}
+	if c.resolves("refs/heads/work/0007") || c.resolves("refs/kit/claims/0007") {
+		t.Fatal("an unknown owner left a claim here")
+	}
+	c.git("fetch", "-q", "--unshallow")
+	if got := startAs(c, "worker-1", 0, "0007"); got["outcome"] != "recovered" {
+		t.Errorf("the owner cannot recover after unshallowing: %v", got)
+	}
+}
+
+func TestAnUnfetchedTipIsNeverTheNamedReadersOwn(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+	a.runAs("worker-1", "claim", "0007").ok()
+	startAs(b, "worker-1", 0, "0007")
+	w := a.claimWorktree("work/0007")
+	w.write("progress.txt", "pushed elsewhere\n")
+	w.commitAll("Progress pushed elsewhere")
+	w.git("push", "-q", "origin", "HEAD:refs/heads/work/0007")
+
+	stale := b.claimWorktree("work/0007")
+	var plan kit.Plan
+	if err := json.Unmarshal([]byte(stale.runAs("worker-1", "next", "--json").ok().Stdout), &plan); err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Yours) != 0 || plan.Claiming != "" || len(plan.Taken) != 1 || !strings.Contains(plan.Taken[0].WaitingOn, "git fetch") {
+		t.Errorf("an unknown owner reads as the reader's: yours %+v, claiming %q, taken %+v", plan.Yours, plan.Claiming, plan.Taken)
+	}
+	if plan.Action != nil && plan.Action.Kind == "implement_task" {
+		t.Errorf("the board tells an unknown owner to implement: %+v", plan.Action)
+	}
+	if err := json.Unmarshal([]byte(stale.run("next", "--json").ok().Stdout), &plan); err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Yours) != 1 {
+		t.Errorf("an unnamed reader lost today's board: %+v", plan.Yours)
+	}
+}
+
+// action is the board's next action for an actor in a checkout.
+func action(t *testing.T, p *project, actor string) (kit.Plan, string) {
+	t.Helper()
+	var plan kit.Plan
+	if err := json.Unmarshal([]byte(p.runAs(actor, "next", "--json").ok().Stdout), &plan); err != nil {
+		t.Fatal(err)
+	}
+	if plan.Action == nil {
+		return plan, ""
+	}
+	return plan, plan.Action.Kind
+}
+
+func TestTheBoardKeepsEveryStageOfAClaimWithItsActor(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.runAs("worker-1", "claim", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.write("docs/features/0007-widget.md", strings.Replace(w.read("docs/features/0007-widget.md"), "- [ ] Build it", "- [x] Build it", 1))
+	w.commitAll("Build it")
+	w.runAs("worker-1", "finish", "--", "true").ok().has("published: true")
+
+	// Submitted: only the owner is told to hand it off.
+	if _, kind := action(t, w, "worker-1"); kind != "review_handoff" {
+		t.Errorf("the owner's action after finish is %q", kind)
+	}
+	if plan, kind := action(t, w, "worker-2"); kind == "review_handoff" || plan.Claiming != "" {
+		t.Errorf("another actor is handed the owner's review: %q, claiming %q", kind, plan.Claiming)
+	}
+	if plan, _ := action(t, a, "worker-2"); len(plan.AwaitingReview) != 1 || plan.AwaitingReview[0].Mine {
+		t.Errorf("another actor reads the submission as its own: %+v", plan.AwaitingReview)
+	}
+
+	// Merged: only the owner is told to release its retained claim.
+	a.git("merge", "-q", "--no-ff", "--no-edit", "work/0007")
+	a.git("push", "-q", "origin", "main")
+	if plan, kind := action(t, a, "worker-2"); kind == "release_merged_claim" || len(plan.Retained) != 0 {
+		t.Errorf("another actor is told to release the owner's claim: %q, %+v", kind, plan.Retained)
+	}
+	for _, actor := range []string{"worker-1", ""} {
+		if _, kind := action(t, a, actor); kind != "release_merged_claim" {
+			t.Errorf("actor %q is not told to release its merged claim: %q", actor, kind)
+		}
+	}
+	a.runAs("worker-2", "release", "0007").fails(2).errHas("only its owner may release")
+	a.runAs("worker-1", "release", "0007").ok()
+}
+
+func TestAReleaseInAStaleCloneTouchesNothingAnotherActorOwns(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+	a.runAs("worker-1", "claim", "0007").ok()
+	w := a.claimWorktree("work/0007")
+	w.write("unpublished.txt", "only in this clone\n")
+	w.commitAll("Work only this clone has")
+	local := w.gitOut(nil, "rev-parse", "HEAD")
+	startAs(b, "worker-1", 0, "0007")
+	b.runAs("worker-1", "release", "0007").ok()
+	startAs(b, "worker-2", 0, "0007")
+	bob := b.gitOut(nil, "ls-remote", "--heads", "origin", "work/0007")
+
+	a.runAs("worker-2", "release", "0007", "--discard").fails(2).errHas("only its owner may release", "worker-1")
+	if now := b.gitOut(nil, "ls-remote", "--heads", "origin", "work/0007"); now != bob {
+		t.Errorf("Bob's remote claim moved from %q to %q", bob, now)
+	}
+	if got := a.gitOut(nil, "rev-parse", "refs/heads/work/0007"); got != local || !w.exists("unpublished.txt") {
+		t.Error("Alice's unpublished branch or worktree was touched")
 	}
 }

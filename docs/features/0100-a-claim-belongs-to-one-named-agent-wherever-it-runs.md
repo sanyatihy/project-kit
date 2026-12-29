@@ -52,6 +52,7 @@ machine cannot pick its own claim back up.
 - [x] review: a retried claim checks the exact receipt it reuses, a named receipt is trusted only while the remote tip records the same owner, a named claim behind its remote refuses to resume, and writes read the owner at the remote tip
 - [x] review: a claim checkpoint-merged into the trunk keeps its owner in every clone
 - [x] review: `next` never reports another actor's claim as the reader's
+- [x] review: one ownership decision reads the owner from the claim's whole ancestry whatever the config, treats an unfetched or shallow owner as unknown, decides every board section, and a release checks every copy it would delete
 
 ## Log
 

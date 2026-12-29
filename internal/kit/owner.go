@@ -41,82 +41,127 @@ func withActor(message, actor string) string {
 	return message + "\n\n" + actorTrailer + actor
 }
 
-// actorFormat prints each commit's id, subject and Kit-Actor trailer values: subjects and
-// trailers only, so an unbounded walk reads no bodies.
-const actorFormat = "--format=%H%x00%s%x00%(trailers:key=Kit-Actor,valueonly,separator=%x1f)%x1e"
-
 // actorOn is the owner a commit's message records, "" when it records none.
 func (r *Repo) actorOn(rev string) string {
-	out, err := r.gitRun("log", "-1", actorFormat, rev)
+	out, err := r.gitRun("log", "-1", "--format=%B", rev)
 	if err != nil {
 		return ""
 	}
-	for _, c := range actorCommits(out) {
-		return c.actor
+	return actorIn(out)
+}
+
+// actorIn reads the owner trailer from a message here rather than with %(trailers), whose
+// reading follows the user's trailer.* config.
+func actorIn(message string) string {
+	for _, line := range strings.Split(message, "\n") {
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), actorTrailer); ok {
+			return strings.TrimSpace(value)
+		}
 	}
 	return ""
 }
 
-type actorCommit struct{ sha, subject, actor string }
+// receipt is the commit that created a claim and the owner it records.
+type receipt struct{ sha, subject, owner string }
 
-func actorCommits(out string) []actorCommit {
-	var commits []actorCommit
-	for _, record := range strings.Split(out, "\x1e") {
-		fields := strings.SplitN(strings.TrimLeft(record, "\n"), "\x00", 3)
-		if len(fields) != 3 {
-			continue
-		}
-		actor, _, _ := strings.Cut(fields[2], "\x1f")
-		commits = append(commits, actorCommit{fields[0], fields[1], strings.TrimSpace(actor)})
-	}
-	return commits
-}
-
-// claimCommit is the commit that created the claim on id at rev: the newest claim receipt
-// for id on rev's first-parent line, or the newest Submit of id naming an actor, which is
-// how a harvested claim records its owner. First-parent, so a trunk merged into the claim
-// cannot lend it another feature's receipt. Unbounded by the trunk, so a claim merged into
-// it as a checkpoint keeps its owner; the commits since the trunk are read first, and only
-// a claim with no receipt there costs the whole line. Subjects are compared here, never
-// with --grep, whose meaning user config changes. Empty when none is found, which is also
-// the answer for a revision this clone cannot read.
-func (r *Repo) claimCommit(id, rev string) (sha, subject, owner string) {
-	if rev == "" {
-		return "", "", ""
+// receiptAt finds the commit that created the claim on id at rev: the newest claim receipt
+// for id in rev's whole ancestry, or the newest Submit of id naming an actor, which is how
+// a harvested claim records its owner. Topological order, because a re-acquisition always
+// descends from any older receipt, and the whole ancestry, because a checkpoint merge and
+// the fast-forward after it leave the receipt off the claim's first-parent line. Commits
+// since the trunk are read first; only a claim with no receipt there costs the rest.
+// Subjects are compared here, never with --grep, whose meaning user config changes.
+//
+// found is false for a claim with no receipt: made before actors existed, or a harvest not
+// yet published. An error means the owner is unknown — a tip this clone has not fetched,
+// or a shallow history that may end before the receipt — which is never the same as none.
+func (r *Repo) receiptAt(id, rev string) (rc receipt, found bool, err error) {
+	if rev == "" || !r.hasObject(rev) {
+		return receipt{}, false, fmt.Errorf("the claim's tip is not in this clone, so its owner is unknown — run git fetch, then retry")
 	}
 	ranges := []string{rev}
 	if trunk := r.trunkRef(); trunk != "" {
 		ranges = []string{trunk + ".." + rev, rev}
 	}
 	for _, span := range ranges {
-		out, err := r.gitRun("log", "--first-parent", actorFormat, span)
+		out, err := r.gitRun("log", "--topo-order", "--format=%x1e%H%x00%B", span)
 		if err != nil {
-			return "", "", ""
+			return receipt{}, false, fmt.Errorf("the claim's history cannot be read, so its owner is unknown: %w", err)
 		}
-		for _, c := range actorCommits(out) {
-			if strings.HasPrefix(c.subject, claimSubject(id)) || (c.subject == "Submit "+id && c.actor != "") {
-				return c.sha, c.subject, c.actor
+		for _, record := range strings.Split(out, "\x1e") {
+			sha, message, ok := strings.Cut(record, "\x00")
+			if !ok {
+				continue
+			}
+			subject, _, _ := strings.Cut(strings.TrimSpace(message), "\n")
+			owner := actorIn(message)
+			if strings.HasPrefix(subject, claimSubject(id)) || (subject == "Submit "+id && owner != "") {
+				return receipt{strings.TrimSpace(sha), subject, owner}, true, nil
 			}
 		}
 	}
-	return "", "", ""
+	if strings.TrimSpace(r.git("rev-parse", "--is-shallow-repository")) == "true" {
+		return receipt{}, false, fmt.Errorf("this clone is shallow and the history it has holds no receipt for %s, so the claim's owner is unknown — run git fetch --unshallow, then retry", id)
+	}
+	return receipt{}, false, nil
+}
+
+// ownerAt is the owner receiptAt reads: "" with no error for a claim recording none.
+func (r *Repo) ownerAt(id, rev string) (string, error) {
+	rc, _, err := r.receiptAt(id, rev)
+	return rc.owner, err
 }
 
 // claimSubject opens the subject of every claim receipt for id.
 func claimSubject(id string) string { return "Kit claim " + id + " " }
 
 // ClaimOwner is the actor that owns the claim branch on f, as this clone last saw it: ""
-// for a claim made without one, made before actors existed, or that this clone cannot read.
+// for a claim made without one, made before actors existed, or whose owner is unknown here.
 func (r *Repo) ClaimOwner(f *Feature, branch string) string {
-	_, _, owner := r.claimCommit(f.ID, r.claimProgressRev(branch))
+	owner, _ := r.ownerAt(f.ID, r.claimProgressRev(branch))
 	return owner
 }
 
-// ownedByAnother reports whether the caller and a claim's owner both name actors, and
-// different ones.
-func (r *Repo) ownedByAnother(owner string) bool {
+// ownerRefusal is the one ownership decision: nil when the caller may treat a claim as its
+// own, given the owner read for it and whether that read failed. A caller naming no actor
+// always may, which is how kit behaved before actors existed. A named caller may not take
+// another actor's claim, nor one whose owner is unknown.
+func ownerRefusal(actor, owner string, unknown error) error {
+	switch {
+	case actor == "":
+		return nil
+	case unknown != nil:
+		return unknown
+	case owner != "" && owner != actor:
+		return coded(CodeNotOwner, fmt.Errorf("it records %s, and %s is %s", owner, ActorEnv, actor))
+	}
+	return nil
+}
+
+// yoursOnBoard is heldBy's verdict alone, which costs nothing for a caller naming no actor.
+func (r *Repo) yoursOnBoard(f *Feature, branch string) bool {
+	if os.Getenv(ActorEnv) == "" {
+		return true
+	}
+	_, yours, _ := r.heldBy(f, branch)
+	return yours
+}
+
+// heldBy is how the board decides a claim: the owner it reads, and whether the caller may
+// count the claim as its own. why says what to do when the owner is unknown.
+func (r *Repo) heldBy(f *Feature, branch string) (owner string, yours bool, why string) {
+	owner, unknown := r.ownerAt(f.ID, r.claimProgressRev(branch))
 	actor, err := Actor()
-	return err == nil && actor != "" && owner != "" && owner != actor
+	if err != nil {
+		return owner, false, err.Error()
+	}
+	if refusal := ownerRefusal(actor, owner, unknown); refusal != nil {
+		if unknown != nil {
+			why = unknown.Error()
+		}
+		return owner, false, why
+	}
+	return owner, true, ""
 }
 
 // checkReceipt is run on the exact receipt a claim is about to reuse, so no acquisition
@@ -128,7 +173,7 @@ func (r *Repo) checkReceipt(f *Feature, attempt, actor string) (bool, error) {
 		return false, nil
 	}
 	owner := r.actorOn(attempt)
-	if owner != "" && owner != actor {
+	if ownerRefusal(actor, owner, nil) != nil {
 		return false, coded(CodeNotOwner, &NotYours{
 			fmt.Sprintf("%s is claimed by %s for %s, and %s is %s", f.Name(), f.ClaimBranch(), owner, ActorEnv, actor),
 			"run kit next and choose other work — the claim is that agent's, even in this clone"})
@@ -151,7 +196,9 @@ func (r *Repo) remoteOwner(f *Feature, remote, branch string) (owner, tip string
 			return "", tip, true, coded(CodeRemoteUnreachable, fmt.Errorf("%s/%s could not be fetched to read its owner — retry when the remote answers: %v", remote, branch, ferr))
 		}
 	}
-	_, _, owner = r.claimCommit(f.ID, tip)
+	if owner, err = r.ownerAt(f.ID, tip); err != nil {
+		return "", tip, true, err
+	}
 	return owner, tip, true, nil
 }
 
@@ -188,8 +235,11 @@ func (r *Repo) adoptOwnClaim(f *Feature, remote, actor string) (*Claimed, bool, 
 			return nil, true, coded(CodeRemoteUnreachable, fmt.Errorf("%s could not be fetched to read its owner — retry kit start %s: %w", branch, f.ID, err))
 		}
 	}
-	receipt, subject, owner := r.claimCommit(f.ID, tip)
-	if owner != actor || !strings.HasPrefix(subject, claimSubject(f.ID)) {
+	rc, _, err := r.receiptAt(f.ID, tip)
+	if err != nil {
+		return nil, true, err
+	}
+	if rc.owner != actor || !strings.HasPrefix(rc.subject, claimSubject(f.ID)) {
 		return nil, false, nil
 	}
 	local := "refs/heads/" + branch
@@ -205,7 +255,7 @@ func (r *Repo) adoptOwnClaim(f *Feature, remote, actor string) (*Claimed, bool, 
 			return nil, true, fmt.Errorf("%s also claims %s — settle the split claim before resuming", claim, f.ID)
 		}
 	}
-	if _, err := r.gitRun("update-ref", attemptRef(f.ID), receipt, ""); err != nil {
+	if _, err := r.gitRun("update-ref", attemptRef(f.ID), rc.sha, ""); err != nil {
 		return nil, true, fmt.Errorf("another local claim attempt started — retry kit start %s: %w", f.ID, err)
 	}
 	r.trackOwnBranch(branch, remote)
@@ -213,9 +263,11 @@ func (r *Repo) adoptOwnClaim(f *Feature, remote, actor string) (*Claimed, bool, 
 	return res, true, err
 }
 
-// refuseNotOwner stops a kit write on a claim whose recorded owner is another actor.
-// A caller naming no actor, and a claim recording none, keep the rules each command
-// already has.
+// refuseNotOwner stops a kit write on a claim that is not the caller's, before anything
+// is touched. Every copy of the claim this command could act on is read: the remote tip,
+// which a stale local copy may predate, and this clone's branch and receipt, which a
+// release would delete. A named caller must own all of them; a caller naming no actor, and
+// a claim recording none, keep the rules each command already has.
 func (r *Repo) refuseNotOwner(f *Feature, branch, verb string) error {
 	actor, err := Actor()
 	if err != nil || actor == "" {
@@ -225,20 +277,33 @@ func (r *Repo) refuseNotOwner(f *Feature, branch, verb string) error {
 	if err != nil {
 		return err
 	}
-	owner, exists := "", false
-	// The remote tip decides: a stale local copy may predate the claim somebody holds now.
+	type reading struct {
+		owner   string
+		unknown error
+	}
+	var readings []reading
 	if remote != "" {
-		if owner, _, exists, err = r.remoteOwner(f, remote, branch); err != nil {
+		owner, _, exists, err := r.remoteOwner(f, remote, branch)
+		if err != nil {
 			return err
 		}
+		if exists {
+			readings = append(readings, reading{owner, nil})
+		}
 	}
-	if !exists {
-		owner = r.ClaimOwner(f, branch)
+	if r.hasRef("refs/heads/" + branch) {
+		owner, unknown := r.ownerAt(f.ID, "refs/heads/"+branch)
+		readings = append(readings, reading{owner, unknown})
 	}
-	if owner != "" && owner != actor {
-		return coded(CodeNotOwner, fmt.Errorf("%s is claimed by %s for %s, and %s is %s — only its owner may %s it\n"+
-			"leave it to that agent; a worker that died is restarted under its own name",
-			f.Name(), branch, owner, ActorEnv, actor, verb))
+	if attempt := r.attempt(f.ID); attempt != "" && branch == f.ClaimBranch() {
+		readings = append(readings, reading{r.actorOn(attempt), nil})
+	}
+	for _, read := range readings {
+		if refusal := ownerRefusal(actor, read.owner, read.unknown); refusal != nil {
+			return fmt.Errorf("%s is claimed by %s and only its owner may %s it: %w\n"+
+				"leave it to that agent; a worker that died is restarted under its own name",
+				f.Name(), branch, verb, refusal)
+		}
 	}
 	return nil
 }
