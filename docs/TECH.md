@@ -328,11 +328,17 @@ belong to the agent runner, not kit.
 
 ## Roles and policy
 
-- `docs/POLICY.md` is read from the trunk as this clone last fetched it —
-  `refs/remotes/<remote>/<trunk>`, else the local trunk — never HEAD or the working tree,
-  and with no network call, so a gate adds no round trip and an unreachable remote fails
-  nothing. A merged change reaches a clone at its next fetch. No trunk, or no file on it,
-  is no policy: no gate, `KIT_ROLE` unread, review unreported.
+- `docs/POLICY.md` is read from the trunk as this clone last fetched it, with no network
+  call: the picked remote's default branch (its `HEAD`, else main or master), else local
+  main or master, else the branch checked out in the main worktree (the first entry of
+  `git worktree list --porcelain`). Never the current worktree's branch, so a plan, spike
+  or claim branch cannot carry its own policy. Each ref is probed alone with `rev-parse
+  --verify`, because one broken ref makes `show-ref` fail for all; a git failure other
+  than absent is `policy_invalid`. No trunk found, or no file on it, is no policy: no
+  gate, `KIT_ROLE` unread, review unreported. A merged change reaches a clone at its next
+  fetch.
+- The gate is skipped only when the command's own flag parse would print help, so
+  `--help` as a flag's value or after `--` is gated.
 - The format is strict: `key: value` lines, blank lines and `#` headings ignored, and
   `review slots` (a whole number of at least 1, default 3) the only key. An unknown or
   duplicate key, a malformed value, or an entry that is not a regular file is

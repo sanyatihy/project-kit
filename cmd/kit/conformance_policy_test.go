@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -260,4 +261,63 @@ func TestHelpPolicyDocumentsRolesTheCapAndTheForge(t *testing.T) {
 	p.run("help", "policy").ok().has("KIT_ROLE", "worker", "lead", "unset", "review slots",
 		"role_refused", "policy_invalid", "CODEOWNERS", "trunk")
 	p.run("help").ok().has("kit help policy")
+}
+
+func TestAHelpFlagThatIsNotHelpCannotBypassTheGate(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	// `--help` as the value of --plan names a round; after `--` it is a reason.
+	a.runAs(nil, "start", "--plan", "--help").fails(2).errHas("role_refused")
+	a.runAs(nil, "drop", "0007", "--", "--help").fails(2).errHas("role_refused")
+	if slices.Contains(a.branches(), "plan/help") || !strings.Contains(a.read("docs/features/0007-widget.md"), "status: Draft") {
+		t.Fatal("a refused command still ran")
+	}
+	// Real help is still never gated.
+	a.runAs(nil, "drop", "--help").ok()
+	a.runAs(nil, "start", "--help").ok()
+	a.runAs(nil, "harvest", "--box", "x", "--help").ok()
+}
+
+func TestThePolicyIsReadFromThePickedRemotesDefaultBranch(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	// A second remote whose HEAD names another branch must not move the lookup off
+	// origin's trunk, where the policy is.
+	upstream := a.path("../upstream.git")
+	gitIn(t, a.path(".."), "init", "-q", "--bare", "-b", "develop", upstream)
+	a.git("remote", "add", "upstream", upstream)
+	a.git("push", "-q", "upstream", "HEAD:refs/heads/develop")
+	a.git("fetch", "-q", "upstream")
+	a.git("remote", "set-head", "upstream", "develop")
+	a.runAs(nil, "new", "Eighth").fails(2).errHas("role_refused", "docs/POLICY.md on main")
+}
+
+// localDevelop is a project with no remote whose trunk is develop, carrying the policy.
+func localDevelop(t *testing.T) *project {
+	t.Helper()
+	p := setUp(t)
+	p.git("checkout", "-q", "-b", "develop")
+	feature(p, "0007", "widget", "A widget", "Draft", "- [ ] Build it")
+	p.commitAll("the plan and policy")
+	return p
+}
+
+func TestThePolicyIsNeverReadFromTheCurrentWorktreesBranch(t *testing.T) {
+	t.Parallel()
+	for _, branch := range []string{"plan/round", "spike/try"} {
+		p := localDevelop(t)
+		p.git("worktree", "add", "-q", "-b", branch, p.path(".worktrees/"+strings.ReplaceAll(branch, "/", "-")))
+		w := projectAt(t, p.path(".worktrees/"+strings.ReplaceAll(branch, "/", "-")))
+		// Its own copy says nothing that could open the gate.
+		w.git("rm", "-q", "docs/POLICY.md")
+		w.commitAll("drop the policy here")
+		w.runAs(nil, "new", "Eighth").fails(2).errHas("role_refused", "docs/POLICY.md on develop")
+	}
+}
+
+func TestABrokenRefElsewhereKeepsTheGateShut(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.write(".git/refs/heads/zz", "1234567890123456789012345678901234567890\n")
+	a.runAs(nil, "new", "Eighth").fails(2).errHas("role_refused")
 }

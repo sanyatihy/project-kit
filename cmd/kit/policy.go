@@ -1,11 +1,13 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/sanyatihy/project-kit/internal/kit"
 )
@@ -20,7 +22,7 @@ func gateCommand(cmd string, args []string) (code int, refused bool) {
 		}
 	}
 	// Asking how a command works is never a write.
-	if slices.ContainsFunc(before, isHelpFlag) {
+	if helpOnly(cmd, before) {
 		return 0, false
 	}
 	op, positional := cmd, ""
@@ -49,6 +51,44 @@ func gateCommand(cmd string, args []string) (code int, refused bool) {
 	}
 	fmt.Fprintf(os.Stderr, "kit %s: refused (%s): %v\n", cmd, kit.ErrorCode(err), err)
 	return 2, true
+}
+
+// gatedFlags are each gated command's own flags, split by whether they take a value,
+// so helpOnly parses arguments exactly as the command will.
+var gatedFlags = map[string]struct{ bools, values []string }{
+	"start":   {[]string{"json"}, []string{"plan", "work"}},
+	"finish":  {[]string{"json"}, nil},
+	"drop":    {[]string{"reservation"}, nil},
+	"release": {[]string{"discard"}, nil},
+	"reopen":  {[]string{"repair"}, nil},
+	"harvest": {nil, []string{"box", "nothing"}},
+}
+
+// helpOnly reports whether the command would only print its help: its own parse meets a
+// help flag as a flag, never as a flag's value or as an argument after `--`. Anything
+// else is gated, including arguments the command then rejects.
+func helpOnly(cmd string, args []string) bool {
+	if cmd == "new" {
+		// runNew's own rule: a help flag before any other dash argument.
+		for _, a := range args {
+			if isHelpFlag(a) {
+				return true
+			}
+			if strings.HasPrefix(a, "-") {
+				return false
+			}
+		}
+		return false
+	}
+	fs := flag.NewFlagSet("", flag.ContinueOnError)
+	for _, name := range gatedFlags[cmd].bools {
+		fs.Bool(name, false, "")
+	}
+	for _, name := range gatedFlags[cmd].values {
+		fs.String(name, "", "")
+	}
+	_, err := parseJSONArgs(fs, args)
+	return errors.Is(err, flag.ErrHelp)
 }
 
 // startOp is the operation `kit start` would perform with these arguments: plan, work or

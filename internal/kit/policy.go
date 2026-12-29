@@ -1,7 +1,11 @@
 package kit
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"fmt"
+	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -61,6 +65,7 @@ const DefaultReviewSlots = 3
 // Policy is the human-approved docs/POLICY.md, as read from the trunk.
 type Policy struct {
 	ReviewSlots int
+	Trunk       string // the branch it was read from
 }
 
 // slotsRe is a positive decimal count: no sign, no leading zero, no unit.
@@ -95,35 +100,97 @@ func ParsePolicy(text string) (*Policy, error) {
 	return policy, nil
 }
 
-// policyRev is the trunk revision the policy is read from: the published trunk this clone
-// last fetched, else the local trunk. Never HEAD or a branch's working copy, so an agent
-// cannot widen its own rights by editing the file. No network: a gate must not add a
-// round trip or fail a command the remote cannot answer for.
-func (r *Repo) policyRev() string {
-	trunk := r.Trunk()
-	if trunk == "" {
-		return ""
+// policyRev is the trunk revision the policy is read from, and the trunk's name: the
+// chosen remote's default branch as this clone last fetched it, else the local main or
+// master, else the branch checked out in the main worktree. Never the current
+// worktree's branch, so an agent on a plan, spike or claim branch cannot widen its own
+// rights by editing the file. No trunk found is no policy. Each ref is probed on its own,
+// so one broken ref elsewhere cannot hide the trunk, and a probe git cannot answer is an
+// error that keeps the gate shut. No network: a gate adds no round trip.
+func (r *Repo) policyRev() (rev, name string, err error) {
+	if _, ok, err := r.probe("rev-parse", "--git-dir"); err != nil || !ok {
+		return "", "", nil // not a repository: nothing can be on a trunk
 	}
-	if remote, err := pickRemote(r); err == nil && remote != "" && r.hasRef("refs/remotes/"+remote+"/"+trunk) {
-		return "refs/remotes/" + remote + "/" + trunk
+	if remote, perr := pickRemote(r); perr == nil && remote != "" {
+		candidates := []string{"main", "master"}
+		target, ok, err := r.probe("symbolic-ref", "--quiet", "refs/remotes/"+remote+"/HEAD")
+		if err != nil {
+			return "", "", err
+		}
+		if branch, found := strings.CutPrefix(target, "refs/remotes/"+remote+"/"); ok && found && safeRef(branch) {
+			candidates = []string{branch}
+		}
+		for _, branch := range candidates {
+			ref := "refs/remotes/" + remote + "/" + branch
+			if _, ok, err := r.probe("rev-parse", "--verify", "--quiet", ref+"^{commit}"); err != nil || ok {
+				return ref, branch, err
+			}
+		}
 	}
-	if r.hasRef("refs/heads/" + trunk) {
-		return "refs/heads/" + trunk
+	for _, branch := range []string{"main", "master", ""} {
+		if branch == "" {
+			// Neither conventional name: the main worktree's branch, which the first
+			// entry of the listing carries on its branch line.
+			listing, ok, err := r.probe("worktree", "list", "--porcelain")
+			if err != nil || !ok {
+				return "", "", fmt.Errorf("cannot list worktrees: %v", err)
+			}
+			main, _, _ := strings.Cut(listing, "\n\n")
+			for _, line := range strings.Split(main, "\n") {
+				if b, found := strings.CutPrefix(line, "branch refs/heads/"); found {
+					branch = b
+				}
+			}
+			if branch == "" {
+				return "", "", nil
+			}
+		}
+		ref := "refs/heads/" + branch
+		if _, ok, err := r.probe("rev-parse", "--verify", "--quiet", ref+"^{commit}"); err != nil || ok {
+			return ref, branch, err
+		}
 	}
-	return ""
+	return "", "", nil
+}
+
+// probe runs a git query whose exit status 1 means absent: ok is false then, and err is
+// set only when git failed some other way.
+func (r *Repo) probe(args ...string) (out string, ok bool, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
+	defer cancel()
+	cmd := gitCommand(ctx, r.Root, args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	runErr := cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case runErr == nil:
+		return strings.TrimSpace(stdout.String()), true, nil
+	case errors.As(runErr, &exit) && exit.ExitCode() == 1 && args[0] != "worktree":
+		return "", false, nil
+	}
+	detail := strings.TrimSpace(stderr.String())
+	if detail == "" {
+		detail = runErr.Error()
+	}
+	return "", false, fmt.Errorf("git %s: %s", args[0], detail)
 }
 
 // TrunkPolicy is the policy on the trunk: nil and no error when the trunk carries none,
 // which is today's behaviour, and a policy_invalid error when its copy is malformed or
 // cannot be read.
 func (r *Repo) TrunkPolicy() (*Policy, error) {
-	rev := r.policyRev()
-	if rev == "" {
-		return nil, nil
-	}
-	where := PolicyPath + " on " + r.Trunk()
+	rev, trunk, err := r.policyRev()
+	where := PolicyPath + " on " + trunk
 	invalid := func(why string) error {
 		return coded(CodePolicyInvalid, fmt.Errorf("%s is invalid: %s — kit refuses role-gated writes until a human repairs it through a reviewed merge", where, why))
+	}
+	if err != nil {
+		where = PolicyPath + " on the trunk"
+		return nil, invalid("cannot resolve the trunk: " + err.Error())
+	}
+	if rev == "" {
+		return nil, nil
 	}
 	listing, err := r.gitRun("ls-tree", "-z", rev, "--", PolicyPath)
 	if err != nil {
@@ -146,6 +213,7 @@ func (r *Repo) TrunkPolicy() (*Policy, error) {
 	if err != nil {
 		return nil, invalid(err.Error())
 	}
+	policy.Trunk = trunk
 	return policy, nil
 }
 
@@ -162,7 +230,7 @@ func Authorize(r *Repo, op, role string) error {
 	if err != nil || policy == nil {
 		return err
 	}
-	where := PolicyPath + " on " + r.Trunk()
+	where := PolicyPath + " on " + policy.Trunk
 	unset := ""
 	if role == "" {
 		role, unset = RoleWorker, "; "+RoleEnv+" is unset, so this actor is a worker"

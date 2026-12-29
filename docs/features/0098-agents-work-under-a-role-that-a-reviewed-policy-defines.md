@@ -54,6 +54,8 @@ agents cannot rewrite.
 - [x] one table gates operations by role, an unset role is a worker, and no policy on the trunk means no gate
 - [x] a full or unreadable review queue makes `next` say wait or unknown, and `start` warns
 - [x] `kit init` writes the policy for a new project only, and `kit help policy` documents roles, the cap and the forge settings that protect the file
+- [x] review: only a real help request skips the gate, and the policy is read from the picked remote's default branch, else local main or master, else the main worktree's branch, never the current worktree's, with each ref probed so a git failure keeps the gate shut
+- [ ] review: the review cap counts submissions by each claim's published tip and doc id, and an unreadable or ambiguous tip makes it unknown
 
 ## Open questions
 
