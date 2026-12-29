@@ -244,7 +244,7 @@ func Authorize(r *Repo, op, role string) error {
 	case role != RoleWorker && role != RoleLead:
 		return coded(CodeRoleRefused, fmt.Errorf("%s=%q is not a role; %s defines worker and lead", RoleEnv, role, where))
 	case need == RoleLead && role != RoleLead:
-		return coded(CodeRoleRefused, fmt.Errorf("role %s may not run kit %s: under %s, %s%s. A human planning by hand sets %s=lead", role, op, where, leadRule, unset, RoleEnv))
+		return coded(CodeRoleRefused, fmt.Errorf("role %s may not run kit %s: under %s, %s%s. Do not change %s: ask whoever started you, or kit block the question", role, op, where, leadRule, unset, RoleEnv))
 	}
 	return nil
 }

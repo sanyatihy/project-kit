@@ -132,7 +132,9 @@ func TestOneTableGatesOperationsByRole(t *testing.T) {
 			a.runAs(env, args...).fails(2).errHas("role_refused", "role worker may not run kit "+args[0], "lead work")
 		}
 	}
-	a.runAs(nil, "new", "Eighth").fails(2).errHas("KIT_ROLE is unset, so this actor is a worker", "KIT_ROLE=lead")
+	// Addressed to the agent: it must not escalate itself.
+	a.runAs(nil, "new", "Eighth").fails(2).errHas("KIT_ROLE is unset, so this actor is a worker",
+		"Do not change KIT_ROLE: ask whoever started you, or kit block the question").lacks("KIT_ROLE=lead")
 	if a.gitOut(nil, "rev-parse", "HEAD") != head || a.exists("docs/features/0008-eighth.md") || len(a.branches()) != 1 {
 		t.Fatal("a refused operation changed the project")
 	}
@@ -403,4 +405,10 @@ func TestAnUnfetchedClaimMakesTheReviewCapUnknown(t *testing.T) {
 	if plan := b.plan("next", "--json"); plan.Review == nil || plan.Review.State != "room" {
 		t.Fatalf("after fetch: review = %+v", plan.Review)
 	}
+}
+
+func TestTheProtocolTellsAnAgentNotToChangeItsRole(t *testing.T) {
+	t.Parallel()
+	newProject(t).run("help", "protocol").ok().has("`KIT_ROLE` is set by whoever started you",
+		"never set or change it yourself", "`role_refused`", "review is full")
 }

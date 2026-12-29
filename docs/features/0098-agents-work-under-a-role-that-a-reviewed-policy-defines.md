@@ -57,6 +57,7 @@ agents cannot rewrite.
 - [x] review: only a real help request skips the gate, and the policy is read from the picked remote's default branch, else local main or master, else the main worktree's branch, never the current worktree's, with each ref probed so a git failure keeps the gate shut
 - [x] review: the review cap counts submissions by each claim's published tip and doc id, and an unreadable or ambiguous tip makes it unknown
 - [x] final review: without a remote only local main or master carries the policy, a trunk ref that exists but cannot be read is `policy_invalid`, and an advertised claim the count cannot match makes review unknown
+- [x] the protocol tells an agent never to set or change `KIT_ROLE`, to block or report on `role_refused`, and to start nothing while review is full, and the refusal addresses the agent instead of inviting it to escalate
 
 ## Open questions
 
