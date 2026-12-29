@@ -68,6 +68,9 @@ func run() int {
 		return 0
 	}
 	cmd := canonicalCommand(os.Args[1])
+	if code, refused := gateCommand(cmd, os.Args[2:]); refused {
+		return code
+	}
 	switch cmd {
 	case "-h", "--help", "help":
 		return runHelp(templates, os.Args[2:])

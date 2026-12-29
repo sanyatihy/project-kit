@@ -1,0 +1,100 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+// runAs is run with extra environment, such as KIT_ROLE.
+func (p *project) runAs(env []string, args ...string) *result {
+	p.t.Helper()
+	cmd := exec.Command(kitBinary(p.t), args...)
+	cmd.Dir = p.Root
+	cmd.Env = gitEnv(append([]string{"TERM=dumb"}, env...)...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	code := 0
+	if err := cmd.Run(); err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) {
+			p.t.Fatalf("running kit %s: %v", strings.Join(args, " "), err)
+		}
+		code = exit.ExitCode()
+	}
+	return &result{t: p.t, args: args, Stdout: stdout.String(), Stderr: stderr.String(), Code: code}
+}
+
+// policyOnTrunk merges a policy into the published trunk, as a reviewed merge would.
+func policyOnTrunk(p *project, content string) {
+	p.t.Helper()
+	p.write("docs/POLICY.md", content)
+	p.commitAll("Approve the policy")
+	p.git("push", "-q", "origin", "HEAD:refs/heads/main")
+}
+
+func TestAnInvalidTrunkPolicyRefusesRoleGatedWrites(t *testing.T) {
+	t.Parallel()
+	for name, content := range map[string]string{
+		"unknown key":     "review slots: 3\nclaim cap: 2\n",
+		"duplicate key":   "review slots: 3\nreview slots: 4\n",
+		"malformed value": "review slots: three\n",
+		"prose":           "Workers may not plan.\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a, _ := twoAgents(t)
+			policyOnTrunk(a, content)
+			a.run("new", "Eighth").fails(2).errHas("policy_invalid", "docs/POLICY.md on main")
+			if a.exists("docs/features/0008-eighth.md") {
+				t.Fatal("a refused new still wrote a doc")
+			}
+			out := startResult(a, 2, "0007", "--json")
+			if out["outcome"] != "refused" || out["code"] != "policy_invalid" || out["id"] != "0007" {
+				t.Fatalf("start --json: %v", out)
+			}
+			if got := failedFinish(a.run("finish", "--json", "--", "true")); got["code"] != "policy_invalid" {
+				t.Fatalf("finish --json: %v", got)
+			}
+			// Reading is never gated, and help is not a write.
+			a.run("next").ok()
+			a.run("new", "--help").ok()
+		})
+	}
+}
+
+func TestAnUnreadableTrunkPolicyRefusesRoleGatedWrites(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	a.write("docs/POLICY.md/README.md", "a directory, not a policy\n")
+	a.commitAll("Not a file")
+	a.git("push", "-q", "origin", "HEAD:refs/heads/main")
+	a.run("block", "0007", "Which acquirer?").fails(2).errHas("policy_invalid", "not a regular file")
+}
+
+func TestOnlyTheTrunkCopyOfThePolicyCounts(t *testing.T) {
+	t.Parallel()
+	// A branch's broken copy changes nothing while the trunk has none.
+	a, b := twoAgents(t)
+	b.git("switch", "-q", "-c", "scratch")
+	b.write("docs/POLICY.md", "claim cap: 1\n")
+	b.commitAll("A branch copy")
+	b.run("new", "Eighth").ok()
+
+	// And a branch's repaired copy does not lift the trunk's refusal, committed or not.
+	policyOnTrunk(a, "claim cap: 1\n")
+	a.git("switch", "-q", "-c", "repair")
+	a.write("docs/POLICY.md", "review slots: 3\n")
+	a.run("new", "Ninth").fails(2).errHas("policy_invalid")
+	a.commitAll("Repair on a branch")
+	a.run("new", "Ninth").fails(2).errHas("policy_invalid")
+}
+
+func TestAValidTrunkPolicyLetsWritesRun(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	policyOnTrunk(a, "# POLICY\n\nreview slots: 5\n")
+	a.runAs([]string{"KIT_ROLE=lead"}, "new", "Eighth").ok()
+}
