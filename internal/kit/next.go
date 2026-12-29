@@ -54,6 +54,10 @@ type Item struct {
 	// When that tip cannot be read, PublishedUnavailable names why instead (0096).
 	Published            *Published `json:"published,omitempty"`
 	PublishedUnavailable string     `json:"published_unavailable,omitempty"`
+
+	// Owner is the actor named when the claim was made, absent for a claim made without
+	// one (0100).
+	Owner string `json:"owner,omitempty"`
 }
 
 // Waiting is one feature on the review board: submitted by its builder, pushed, and not
@@ -288,6 +292,9 @@ func Survey(r *Repo) Plan {
 		}
 		if claim != "" {
 			item.Published, item.PublishedUnavailable = r.published(item.Branch, f)
+		}
+		if claim != "" {
+			item.Owner = r.ClaimOwner(f, claim)
 		}
 		// Both are "cannot start yet, and here is why", reported the same way. A
 		// question comes first because a human already has to answer it, so the

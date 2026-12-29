@@ -30,7 +30,7 @@ func (r *Repo) otherClaims(id, branch string) []string {
 	return others
 }
 
-func (r *Repo) prepareClaim(f *Feature) (string, error) {
+func (r *Repo) prepareClaim(f *Feature, actor string) (string, error) {
 	branch, ref := f.ClaimBranch(), attemptRef(f.ID)
 	attempt := r.attempt(f.ID)
 	if attempt == "" {
@@ -41,7 +41,7 @@ func (r *Repo) prepareClaim(f *Feature) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		attempt, err = r.gitRun("commit-tree", strings.TrimSpace(tree), "-p", "HEAD", "-m", "Kit claim "+f.ID+" "+rand.Text())
+		attempt, err = r.gitRun("commit-tree", strings.TrimSpace(tree), "-p", "HEAD", "-m", withActor(claimSubject(f.ID)+rand.Text(), actor))
 		if err != nil {
 			return "", err
 		}

@@ -116,6 +116,14 @@ func submit(templates fs.FS, r *Repo, id string, today time.Time, gated, newDoc 
 	if !r.Mine(id) {
 		return nil, fmt.Errorf("submit %s from its feature branch %s — submission on the trunk or a detached checkout bypasses review", id, target.Branch())
 	}
+	// The commit carrying a harvested doc is the one creating its claim, so it names the
+	// owner the way a claim receipt does (0100).
+	actor := ""
+	if newDoc != "" {
+		if actor, err = Actor(); err != nil {
+			return nil, err
+		}
+	}
 
 	raw, err := os.ReadFile(target.Path)
 	if err != nil {
@@ -179,6 +187,12 @@ func submit(templates fs.FS, r *Repo, id string, today time.Time, gated, newDoc 
 		message := res.Commit
 		if gated != "" {
 			message += "\n\n" + gateTrailer + gated
+		}
+		if actor != "" {
+			if gated == "" {
+				message += "\n"
+			}
+			message += "\n" + actorTrailer + actor
 		}
 		if err := r.commitPaths(message, paths...); err != nil {
 			// The write already happened, so the error says where the stamp is. Silence

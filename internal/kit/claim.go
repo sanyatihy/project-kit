@@ -75,6 +75,11 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 			"make them match — rename the file, or fix the id: — then claim again"}
 	}
 
+	actor, err := Actor()
+	if err != nil {
+		return nil, err
+	}
+
 	if err := r.remoteAnswers(); err != nil {
 		return nil, err
 	}
@@ -214,7 +219,7 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 			then})
 	}
 
-	attempt, err := r.prepareClaim(target)
+	attempt, err := r.prepareClaim(target, actor)
 	if err != nil {
 		return nil, err
 	}
