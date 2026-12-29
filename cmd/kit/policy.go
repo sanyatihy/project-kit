@@ -36,6 +36,9 @@ func gateCommand(cmd string, args []string) (code int, refused bool) {
 	}
 	err = kit.Authorize(repo, op, os.Getenv(kit.RoleEnv))
 	if err == nil {
+		if cmd == "start" {
+			warnReview(repo)
+		}
 		return 0, false
 	}
 	switch {
@@ -69,4 +72,23 @@ func startOp(args []string) (op, positional string) {
 		positional = rest[0]
 	}
 	return "start", positional
+}
+
+// warnReview tells an agent starting work that review is full or its room unknown. It
+// refuses nothing: the cap is advice, and admission belongs to the orchestrator.
+func warnReview(repo *kit.Repo) {
+	if c := kit.ReviewState(repo); c != nil && c.State != kit.ReviewRoom {
+		fmt.Fprintf(os.Stderr, "kit start: warning — %s; kit next says wait while review is full\n", c.Advice())
+	}
+}
+
+// printReviewCap is the board's line for the review queue, when the trunk has a policy.
+func printReviewCap(c *kit.ReviewCap) {
+	switch {
+	case c == nil:
+	case c.State == kit.ReviewUnknown:
+		fmt.Printf("\n  review: unknown — %s\n", c.Why)
+	default:
+		fmt.Printf("\n  review: %d awaiting, %d review slots (%s)\n", c.Awaiting, c.Slots, c.State)
+	}
 }

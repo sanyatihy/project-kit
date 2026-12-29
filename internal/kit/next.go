@@ -90,6 +90,10 @@ type Plan struct {
 	// nothing here is anybody's to build.
 	AwaitingReview []Waiting `json:"awaiting_review,omitempty"`
 
+	// Review is the review queue against docs/POLICY.md's review slots, absent when the
+	// trunk carries no policy (0098).
+	Review *ReviewCap `json:"review,omitempty"`
+
 	// Branch is the checkout's own branch, and Claiming is the feature that branch
 	// claims, empty when it claims none.
 	Branch   string `json:"branch,omitempty"`
@@ -417,6 +421,7 @@ func Survey(r *Repo) Plan {
 	}
 	plan.Guidance = guidanceFor(r, plan)
 	plan.Action = actionFor(r, plan)
+	plan.adviseReview(r)
 	return plan
 }
 

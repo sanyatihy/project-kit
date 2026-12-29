@@ -1023,6 +1023,9 @@ func printPlan(plan kit.Plan, color bool) {
 			fmt.Printf("\n  this checkout claims %s. Take one of those in a worktree of\n",
 				plan.Claiming)
 			fmt.Printf("  its own. From a separate, updated trunk checkout: kit start %s\n", first.ID)
+		} else if plan.ReviewFull() {
+			fmt.Printf("\n  %s\n", paint("free once review has room", "2", color))
+			listItems(plan.Ready)
 		} else {
 			fmt.Printf("\n  %s\n", paint("start here", "1;32", color))
 			fmt.Printf("    %s  %-5s %s\n", first.ID, first.Progress(), kit.Show(first.Title, 54))
@@ -1102,6 +1105,8 @@ func printPlan(plan kit.Plan, color bool) {
 			fmt.Printf("          %s · %s%s\n", item.Branch, waited(item.Since), marks)
 		}
 	}
+
+	printReviewCap(plan.Review)
 
 	// Under the board, because it is a statement about everything above it. An empty
 	// board and an unreachable remote produce the same page otherwise, which is how a

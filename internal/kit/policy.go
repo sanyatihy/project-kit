@@ -175,3 +175,90 @@ func Authorize(r *Repo, op, role string) error {
 	}
 	return nil
 }
+
+// The states of the review queue against the policy's review slots.
+const (
+	ReviewRoom    = "room"
+	ReviewFull    = "full"
+	ReviewUnknown = "unknown"
+)
+
+// ReviewCap is the review queue measured against the policy's review slots. It is advice:
+// kit refuses nothing over it, and the orchestrator opening pull requests admits them.
+type ReviewCap struct {
+	Slots    int    `json:"slots,omitempty"`
+	Awaiting int    `json:"awaiting"`
+	State    string `json:"state"`         // room, full or unknown
+	Why      string `json:"why,omitempty"` // what could not be read, when unknown
+}
+
+// Advice is what a full or unknown queue tells an agent about to start work, and "" when
+// review has room.
+func (c *ReviewCap) Advice() string {
+	switch c.State {
+	case ReviewFull:
+		what := fmt.Sprintf("%d submissions await", c.Awaiting)
+		if c.Awaiting == 1 {
+			what = "1 submission awaits"
+		}
+		return fmt.Sprintf("review is full: %s review against %d review slots in %s", what, c.Slots, PolicyPath)
+	case ReviewUnknown:
+		return "whether review has room is unknown: " + c.Why
+	}
+	return ""
+}
+
+// reviewCap measures awaiting submissions against the trunk's policy, and is nil when the
+// trunk carries no policy. A queue that could not be read is unknown, never room.
+func reviewCap(r *Repo, awaiting int) *ReviewCap {
+	policy, err := r.TrunkPolicy()
+	if policy == nil && err == nil {
+		return nil
+	}
+	c := &ReviewCap{Awaiting: awaiting, State: ReviewRoom}
+	if policy != nil {
+		c.Slots = policy.ReviewSlots
+	}
+	_, answered := r.remoteHeads()
+	switch {
+	case err != nil:
+		c.State, c.Why = ReviewUnknown, err.Error()
+	case r.Offline && len(r.remotes()) > 0:
+		c.State, c.Why = ReviewUnknown, "offline, so the submissions awaiting review were not read"
+	case !answered && len(r.remotes()) > 0:
+		c.State, c.Why = ReviewUnknown, "the remote did not answer, so the submissions awaiting review are unknown"
+	case awaiting >= c.Slots:
+		c.State = ReviewFull
+	}
+	return c
+}
+
+// ReviewState is the review queue against the trunk's policy, for a command about to
+// start work; nil when the trunk carries no policy.
+func ReviewState(r *Repo) *ReviewCap {
+	if policy, err := r.TrunkPolicy(); policy == nil && err == nil {
+		return nil
+	}
+	return reviewCap(r, len(r.AwaitingReview()))
+}
+
+// ReviewFull reports whether the policy's review slots are all taken.
+func (p Plan) ReviewFull() bool { return p.Review != nil && p.Review.State == ReviewFull }
+
+// adviseReview records the review queue on the board and, where the board would have the
+// reader start new work, says wait instead while review is full, or says that whether it
+// has room is unknown. Work already claimed is never told to stop.
+func (p *Plan) adviseReview(r *Repo) {
+	p.Review = reviewCap(r, len(p.AwaitingReview))
+	if p.Review == nil || p.Action == nil || p.Action.Kind != "start" {
+		return
+	}
+	switch p.Review.State {
+	case ReviewFull:
+		p.Guidance = p.Review.Advice() + ". Wait instead of starting work: hand the pull requests listed above to the human reviewer, then run kit next again after one merges."
+		p.Action.Kind, p.Action.Command, p.Action.Instruction = "wait", nil, p.Guidance
+	case ReviewUnknown:
+		p.Guidance = p.Review.Advice() + ". " + p.Guidance
+		p.Action.Instruction = p.Review.Advice() + ". " + p.Action.Instruction
+	}
+}

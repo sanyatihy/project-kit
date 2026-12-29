@@ -59,7 +59,7 @@ func TestAnInvalidTrunkPolicyRefusesRoleGatedWrites(t *testing.T) {
 				t.Fatalf("finish --json: %v", got)
 			}
 			// Reading is never gated, and help is not a write.
-			a.run("next").ok()
+			a.run("next").ok().has("review: unknown — docs/POLICY.md on main is invalid")
 			a.run("new", "--help").ok()
 		})
 	}
@@ -142,4 +142,62 @@ func TestNoPolicyOnTheTrunkMeansNoGate(t *testing.T) {
 	a.write("docs/POLICY.md", "review slots: 3\n")
 	a.runAs([]string{"KIT_ROLE=worker"}, "new", "Eighth").ok()
 	a.runAs([]string{"KIT_ROLE=admin"}, "start", "--plan", "next round").ok()
+}
+
+// reviewQueue is a trunk with a policy, 0007 submitted and awaiting review, and 0008 free.
+func reviewQueue(t *testing.T, slots string) *project {
+	t.Helper()
+	a, _ := twoAgents(t)
+	feature(a, "0008", "gadget", "A gadget", "Draft", "- [ ] Build it")
+	policyOnTrunk(a, "review slots: "+slots+"\n")
+	shipOnItsBranch(a, "0007", "widget", "A widget")
+	return a
+}
+
+func TestAFullReviewQueueMakesNextSayWaitAndStartWarn(t *testing.T) {
+	t.Parallel()
+	a := reviewQueue(t, "1")
+	plan := a.plan("next", "--json")
+	if plan.Review == nil || plan.Review.State != "full" || plan.Review.Slots != 1 || plan.Review.Awaiting != 1 {
+		t.Fatalf("review = %+v", plan.Review)
+	}
+	if plan.Action == nil || plan.Action.Kind != "wait" || len(plan.Action.Command) != 0 || !strings.Contains(plan.Guidance, "review is full") {
+		t.Fatalf("a full queue still routes to start: %+v %q", plan.Action, plan.Guidance)
+	}
+	a.run("next").ok().has("free once review has room", "review: 1 awaiting, 1 review slots (full)", "Wait instead of starting work").lacks("start here")
+	// Advice, not a gate: the claim is still won.
+	a.run("start", "0008").ok().errHas("warning — review is full: 1 submission awaits review against 1 review slots")
+}
+
+func TestReviewWithRoomChangesNothing(t *testing.T) {
+	t.Parallel()
+	a := reviewQueue(t, "2")
+	plan := a.plan("next", "--json")
+	if plan.Review == nil || plan.Review.State != "room" || plan.Action.Kind != "start" {
+		t.Fatalf("review = %+v, action = %+v", plan.Review, plan.Action)
+	}
+	a.run("next").ok().has("start here", "review: 1 awaiting, 2 review slots (room)")
+	a.run("start", "0008").ok().lacks("warning")
+}
+
+func TestAnUnreadableReviewQueueIsUnknownNotRoom(t *testing.T) {
+	t.Parallel()
+	a := reviewQueue(t, "3")
+	if plan := a.plan("next", "--json", "--offline"); plan.Review == nil || plan.Review.State != "unknown" || !strings.Contains(plan.Review.Why, "offline") {
+		t.Fatalf("offline review = %+v", plan.Review)
+	}
+	a.run("next", "--offline").ok().has("review: unknown — offline")
+
+	a.git("remote", "set-url", "origin", a.path("../missing.git"))
+	if plan := a.plan("next", "--json"); plan.Review == nil || plan.Review.State != "unknown" || !strings.Contains(plan.Review.Why, "did not answer") {
+		t.Fatalf("unanswered review = %+v", plan.Review)
+	}
+	a.run("start", "0008").errHas("warning — whether review has room is unknown")
+
+	// No policy on the trunk: no review line, as before.
+	b, _ := twoAgents(t)
+	if plan := b.plan("next", "--json"); plan.Review != nil {
+		t.Fatalf("review without a policy = %+v", plan.Review)
+	}
+	b.run("next").ok().lacks("review:")
 }
