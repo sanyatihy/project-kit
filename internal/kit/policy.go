@@ -150,8 +150,10 @@ func (r *Repo) policyRef(ref string) (bool, error) {
 	if !slices.Contains(strings.Split(out, "\n"), ref) {
 		return false, nil
 	}
-	if _, ok, err := r.probe("rev-parse", "--verify", "--quiet", ref+"^{commit}"); err != nil || !ok {
+	if _, ok, err := r.probe("rev-parse", "--verify", "--quiet", ref+"^{commit}"); err != nil {
 		return false, fmt.Errorf("%s exists but its commit cannot be read (%v)", ref, err)
+	} else if !ok {
+		return false, fmt.Errorf("%s exists but its commit cannot be read", ref)
 	}
 	return true, nil
 }

@@ -346,7 +346,7 @@ func TestABrokenTrunkRefKeepsTheGateShut(t *testing.T) {
 	// origin/main exists and its commit is missing: never absence, so the local main
 	// (which carries the policy a lead passes) is not consulted instead.
 	a.write(".git/refs/remotes/origin/main", "1234567890123456789012345678901234567890\n")
-	a.runAs([]string{"KIT_ROLE=lead"}, "new", "Eighth").fails(2).errHas("policy_invalid", "commit cannot be read")
+	a.runAs([]string{"KIT_ROLE=lead"}, "new", "Eighth").fails(2).errHas("policy_invalid", "refs/remotes/origin/main exists but its commit cannot be read —")
 }
 
 func TestAnUnmatchedClaimBranchMakesTheReviewCapUnknown(t *testing.T) {
