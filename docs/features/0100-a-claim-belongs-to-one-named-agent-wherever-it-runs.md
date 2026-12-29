@@ -49,6 +49,9 @@ machine cannot pick its own claim back up.
 - [x] a retried `start` recovers only for the owning actor, proven by two actors in one clone
 - [x] the owning actor recovers its claim from another clone, proven by a two-clone conformance test
 - [x] kit writes on a claim refuse `not_owner` for any other actor, and unnamed actors and older claims keep today's rules
+- [x] review: a retried claim checks the exact receipt it reuses, a named receipt is trusted only while the remote tip records the same owner, a named claim behind its remote refuses to resume, and writes read the owner at the remote tip
+- [ ] review: a claim checkpoint-merged into the trunk keeps its owner in every clone
+- [ ] review: `next` never reports another actor's claim as the reader's
 
 ## Log
 

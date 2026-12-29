@@ -138,10 +138,7 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := r.refuseOtherActor(target, actor); err != nil {
-		return nil, err
-	}
-	if res, handled, err := r.resumeClaim(target, remote); handled {
+	if res, handled, err := r.resumeClaim(target, remote, actor); handled {
 		if res != nil {
 			res.Recovered = true
 		}
@@ -237,7 +234,7 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 		out, pushErr := r.gitRun("push", "--porcelain", "--force-with-lease="+ref+":", remote, attempt+":"+ref)
 		if pushFlag(out, ref) != pushCreated {
 			fresh := &Repo{Root: r.Root}
-			if res, handled, err := fresh.resumeClaim(target, remote); handled {
+			if res, handled, err := fresh.resumeClaim(target, remote, actor); handled {
 				return res, err
 			}
 			// Without a creation acknowledgement, retain the receipt until a new read

@@ -49,6 +49,8 @@ func (r *Repo) prepareClaim(f *Feature, actor string) (string, error) {
 		if _, err = r.gitRun("update-ref", ref, attempt, ""); err != nil {
 			return "", fmt.Errorf("another local claim attempt started — retry kit claim %s: %w", f.ID, err)
 		}
+	} else if _, err := r.checkReceipt(f, attempt, actor); err != nil {
+		return "", err
 	}
 	base := strings.TrimSpace(r.git("rev-parse", attempt+"^"))
 	head := strings.TrimSpace(r.git("rev-parse", "HEAD"))
@@ -69,10 +71,18 @@ func (r *Repo) prepareClaim(f *Feature, actor string) (string, error) {
 // evidence keeps both the local ref and receipt, making another retry safe. A resumed
 // claim tracks its own remote branch, as a fresh one does, so a bare git push publishes
 // each box commit (0096).
-func (r *Repo) resumeClaim(f *Feature, remote string) (*Claimed, bool, error) {
+//
+// A receipt naming the caller is checked against the remote tip before it is trusted: the
+// claim there may since have been released and taken by another actor, or moved on from
+// another checkout of this one (0100).
+func (r *Repo) resumeClaim(f *Feature, remote, actor string) (*Claimed, bool, error) {
 	attempt := r.attempt(f.ID)
 	if attempt == "" {
 		return nil, false, nil
+	}
+	named, err := r.checkReceipt(f, attempt, actor)
+	if err != nil {
+		return nil, true, err
 	}
 	branch := f.ClaimBranch()
 	if remote == "" {
@@ -90,6 +100,20 @@ func (r *Repo) resumeClaim(f *Feature, remote string) (*Claimed, bool, error) {
 		return nil, false, nil
 	}
 	confirmed := strings.TrimSpace(r.git("rev-parse", "--verify", "--quiet", confirmedRef(f.ID))) == attempt
+	if named && confirmed {
+		owner, _, _, err := r.remoteOwner(f, remote, branch)
+		if err != nil {
+			return nil, true, err
+		}
+		if owner != actor {
+			return nil, true, coded(CodeNotOwner, &NotYours{
+				fmt.Sprintf("%s/%s is no longer this claim: it records %q, and %s is %s", remote, branch, owner, ActorEnv, actor),
+				"run kit next and choose other work; preserve anything only this clone has before releasing it"})
+		}
+		if err := r.behindRemote(f, remote, tip); err != nil {
+			return nil, true, err
+		}
+	}
 	if confirmed && r.hasRef("refs/heads/"+branch) {
 		r.trackOwnBranch(branch, remote)
 		res, err := r.finishClaim(branch, remote)
@@ -101,6 +125,11 @@ func (r *Repo) resumeClaim(f *Feature, remote string) (*Claimed, bool, error) {
 		}
 	}
 	if tip == attempt || r.reaches(attempt, tip) {
+		if named {
+			if err := r.behindRemote(f, remote, tip); err != nil {
+				return nil, true, err
+			}
+		}
 		if !r.hasRef("refs/heads/" + branch) {
 			if _, err := r.gitRun("branch", branch, tip); err != nil {
 				return nil, true, err

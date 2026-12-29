@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -17,9 +19,15 @@ import (
 // runAs is run under KIT_ACTOR=actor.
 func (p *project) runAs(actor string, args ...string) *result {
 	p.t.Helper()
+	return p.runEnv([]string{"KIT_ACTOR=" + actor}, args...)
+}
+
+// runEnv is run with extra environment.
+func (p *project) runEnv(env []string, args ...string) *result {
+	p.t.Helper()
 	cmd := exec.Command(kitBinary(p.t), args...)
 	cmd.Dir = p.Root
-	cmd.Env = gitEnv("TERM=dumb", "KIT_ACTOR="+actor)
+	cmd.Env = gitEnv(append([]string{"TERM=dumb"}, env...)...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	code := 0
@@ -251,4 +259,74 @@ func TestTheHelpBindsTheOwnerCodeAndTellsOrchestratorsToNameAgents(t *testing.T)
 	p := newProject(t)
 	p.run("help", "compatibility").ok().has("`not_owner`", "`owner`")
 	p.run("help", "dispatch").ok().has("KIT_ACTOR", "not_owner", "older claims")
+}
+
+func TestAnAcquisitionBetweenReadingAndReusingAReceiptIsNotRecovered(t *testing.T) {
+	t.Parallel()
+	a, _ := twoAgents(t)
+	// The first time Bob's kit reads the receipt it finds none, and Alice's claim lands in
+	// the same clone before his next read: the reuse must be checked on what it reuses.
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shim, mark := t.TempDir(), filepath.Join(t.TempDir(), "interleaved")
+	writeExecutable(t, filepath.Join(shim, "git"), "#!/bin/sh\nreal_git="+shellQuote(realGit)+"\n"+
+		"if [ \"$3\" = rev-parse ] && [ \"$6\" = refs/kit/claims/0007 ] && [ ! -f "+shellQuote(mark)+" ]; then\n"+
+		"touch "+shellQuote(mark)+"\nout=$(\"$real_git\" \"$@\"); code=$?\n"+
+		"(cd "+shellQuote(a.Root)+" && KIT_ACTOR=worker-1 PATH="+shellQuote(os.Getenv("PATH"))+" "+shellQuote(kitBinary(t))+" claim 0007) >/dev/null 2>&1 || exit 97\n"+
+		"[ -n \"$out\" ] && printf '%s\\n' \"$out\"\nexit $code\nfi\n"+
+		"exec \"$real_git\" \"$@\"\n")
+	r := a.runEnv([]string{"KIT_ACTOR=worker-2", "PATH=" + shim + string(os.PathListSeparator) + os.Getenv("PATH")}, "start", "0007", "--json").fails(1)
+	if _, err := os.Stat(mark); err != nil {
+		t.Fatal("the interleaving never happened")
+	}
+	if !strings.Contains(r.Stdout, `"code": "not_owner"`) {
+		t.Fatalf("Bob reused Alice's receipt:%s", r.context())
+	}
+	if receipt := a.gitOut(nil, "log", "-1", "--format=%B", "refs/kit/claims/0007"); !strings.Contains(receipt, "Kit-Actor: worker-1") {
+		t.Fatalf("Alice's receipt was replaced:\n%s", receipt)
+	}
+}
+
+func TestAStaleCloneCannotRecoverOrReleaseAClaimRetakenSince(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+	a.runAs("worker-1", "claim", "0007").ok()
+	startAs(b, "worker-1", 0, "0007")
+	b.runAs("worker-1", "release", "0007").ok()
+	if got := startAs(b, "worker-2", 0, "0007"); got["outcome"] != "won" {
+		t.Fatalf("Bob could not claim the released feature: %v", got)
+	}
+	bob := b.gitOut(nil, "ls-remote", "--heads", "origin", "work/0007")
+
+	// Alice's first clone never fetched any of that.
+	if got := startAs(a, "worker-1", 1, "0007"); got["outcome"] != "not_yours" || got["code"] != "not_owner" {
+		t.Errorf("Alice's stale receipt reads %v", got)
+	}
+	a.runAs("worker-1", "release", "0007", "--discard").fails(2).errHas("only its owner may release", "worker-2")
+	if now := b.gitOut(nil, "ls-remote", "--heads", "origin", "work/0007"); now != bob {
+		t.Fatalf("Bob's claim moved from %q to %q", bob, now)
+	}
+}
+
+func TestANamedClaimBehindItsRemoteRefusesToResume(t *testing.T) {
+	t.Parallel()
+	a, b := twoAgents(t)
+	a.runAs("worker-1", "claim", "0007").ok()
+	startAs(b, "worker-1", 0, "0007")
+	moved := b.claimWorktree("work/0007")
+	moved.write("progress.txt", "done on the second machine\n")
+	moved.commitAll("Progress on the second machine")
+	moved.git("push", "-q", "origin", "HEAD:refs/heads/work/0007")
+
+	a.runAs("worker-1", "start", "0007", "--json").fails(2).has("does not contain", "origin/work/0007")
+	w := a.claimWorktree("work/0007")
+	if w.exists("progress.txt") {
+		t.Fatal("the refusal fast-forwarded the branch")
+	}
+	w.git("pull", "-q", "--ff-only", "origin", "work/0007")
+	if got := startAs(a, "worker-1", 0, "0007"); got["outcome"] != "recovered" || got["checkout_ready"] != true {
+		t.Errorf("the reconciled branch reads %v", got)
+	}
 }
