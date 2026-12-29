@@ -117,7 +117,7 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 	}
 	if covered == "" {
 		if err := runGate(gate); err != nil {
-			return nil, fmt.Errorf("gate failed; no submission or push: %w\nfix the failure, commit, and run kit finish -- <gate argv> again", err)
+			return nil, &publicationError{PublicationNotAttempted, candidate, fmt.Errorf("gate failed; no submission or push: %w\nfix the failure, commit, and run kit finish -- <gate argv> again", err)}
 		}
 	}
 	r, err = Open(r.Root)
@@ -125,10 +125,10 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 		return nil, err
 	}
 	if r.HeadBranch() != branch || strings.TrimSpace(r.git("rev-parse", "HEAD")) != candidate {
-		return nil, fmt.Errorf("gate changed the candidate or branch; review and commit the changes, then rerun kit finish")
+		return nil, &publicationError{PublicationNotAttempted, candidate, fmt.Errorf("gate changed the candidate or branch; review and commit the changes, then rerun kit finish")}
 	}
 	if err := cleanCandidate(r, newDoc); err != nil {
-		return nil, fmt.Errorf("gate changed the working tree: %w", err)
+		return nil, &publicationError{PublicationNotAttempted, candidate, fmt.Errorf("gate changed the working tree: %w", err)}
 	}
 	if err := finishAudit(r, protocol, today, f.Rel, f.Rel); err != nil {
 		return nil, err
@@ -169,10 +169,10 @@ func Finish(templates fs.FS, r *Repo, gate []string, runGate func([]string) erro
 	if h.Published {
 		fresh, err := Open(r.Root)
 		if err != nil {
-			return nil, err
+			return nil, &publicationError{PublicationConfirmed, h.Candidate, err}
 		}
 		if err := finishAudit(fresh, protocol, today, ""); err != nil {
-			return nil, fmt.Errorf("candidate pushed but final audit is incomplete: %w", err)
+			return nil, &publicationError{PublicationConfirmed, h.Candidate, fmt.Errorf("candidate pushed but final audit is incomplete: %w", err)}
 		}
 	}
 	return h, nil
@@ -196,7 +196,7 @@ func cleanCandidate(r *Repo, pendingDoc ...string) error {
 func finishAudit(r *Repo, protocol string, today time.Time, pendingPublication string, published ...string) error {
 	findings := Audit(r, today, protocol)
 	if r.RemoteUnanswered() {
-		return fmt.Errorf("online audit is incomplete; reconnect and retry kit finish")
+		return coded(CodeRemoteUnreachable, fmt.Errorf("online audit is incomplete; reconnect and retry kit finish"))
 	}
 	for _, f := range findings {
 		if f.Code == checkDocLong.Code && slices.Contains(published, f.Where) {
@@ -333,7 +333,7 @@ func publishHandoff(r *Repo, title string) (*Handoff, error) {
 		return h, nil
 	}
 	if _, ok := r.remoteHeads(); !ok {
-		return nil, fmt.Errorf("publication is unknown; reconnect and retry kit finish")
+		return nil, coded(CodeRemoteUnreachable, fmt.Errorf("publication is unknown; reconnect and retry kit finish"))
 	}
 	if _, exists := r.remoteTip(remote, base); !exists {
 		ref := r.trunkRef()
@@ -343,28 +343,28 @@ func publishHandoff(r *Repo, title string) (*Handoff, error) {
 		baseTip := strings.TrimSpace(r.git("rev-parse", ref))
 		remoteRef := "refs/heads/" + base
 		if _, err := r.gitRun("push", "--porcelain", "--force-with-lease="+remoteRef+":", remote, baseTip+":"+remoteRef); err != nil {
-			return nil, fmt.Errorf("review base publication is unconfirmed; retry finish: %w", err)
+			return nil, coded(CodePublicationUnconfirmed, fmt.Errorf("review base publication is unconfirmed; retry finish: %w", err))
 		}
 	}
 	if tip, ok := r.remoteTip(remote, branch); ok && tip != candidate && !r.reaches(tip, candidate) {
 		return nil, fmt.Errorf("remote candidate differs; fetch and reconcile its work before retrying finish")
 	}
 	if _, err := r.gitRun("push", "--porcelain", remote, candidate+":refs/heads/"+branch); err != nil {
-		return nil, fmt.Errorf("candidate %s preserved; push is unconfirmed — retry finish: %w", candidate, err)
+		return nil, &publicationError{PublicationUnconfirmed, candidate, coded(CodePublicationUnconfirmed, fmt.Errorf("candidate %s preserved; push is unconfirmed — retry finish: %w", candidate, err))}
 	}
 	fresh, err := Open(r.Root)
 	if err != nil {
-		return nil, err
+		return nil, &publicationError{PublicationUnconfirmed, candidate, err}
 	}
 	if tip, ok := fresh.remoteTip(remote, branch); !ok || tip != candidate {
-		return nil, fmt.Errorf("cannot confirm publication of candidate %s; retry finish", candidate)
+		return nil, &publicationError{PublicationUnconfirmed, candidate, coded(CodePublicationUnconfirmed, fmt.Errorf("cannot confirm publication of candidate %s; retry finish", candidate))}
 	}
 	if fresh.HeadBranch() != branch || strings.TrimSpace(fresh.git("rev-parse", "HEAD")) != candidate {
-		return nil, fmt.Errorf("local candidate changed during publication; run finish again before review")
+		return nil, &publicationError{PublicationConfirmed, candidate, fmt.Errorf("local candidate changed during publication; run finish again before review")}
 	}
 	baseTip, ok := fresh.remoteTip(remote, base)
 	if !ok {
-		return nil, fmt.Errorf("review base is unknown after publication; reconnect and retry finish")
+		return nil, &publicationError{PublicationConfirmed, candidate, coded(CodeRemoteUnreachable, fmt.Errorf("review base is unknown after publication; reconnect and retry finish"))}
 	}
 	h.BaseCommit = baseTip
 	h.Published = true
@@ -391,17 +391,17 @@ func finishSpike(r *Repo, intent *Intent, gate []string, runGate func([]string) 
 	}
 	candidate := strings.TrimSpace(r.git("rev-parse", "HEAD"))
 	if err := runGate(gate); err != nil {
-		return nil, fmt.Errorf("gate failed; nothing was pushed: %w\nfix the failure, commit, and run kit finish -- <gate argv> again", err)
+		return nil, &publicationError{PublicationNotAttempted, candidate, fmt.Errorf("gate failed; nothing was pushed: %w\nfix the failure, commit, and run kit finish -- <gate argv> again", err)}
 	}
 	r, err := Open(r.Root)
 	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(r.git("rev-parse", "HEAD")) != candidate {
-		return nil, fmt.Errorf("gate changed the candidate; review and commit the changes, then rerun kit finish")
+		return nil, &publicationError{PublicationNotAttempted, candidate, fmt.Errorf("gate changed the candidate; review and commit the changes, then rerun kit finish")}
 	}
 	if err := cleanCandidate(r); err != nil {
-		return nil, fmt.Errorf("gate changed the working tree: %w", err)
+		return nil, &publicationError{PublicationNotAttempted, candidate, fmt.Errorf("gate changed the working tree: %w", err)}
 	}
 	if err := finishAudit(r, protocol, today, ""); err != nil {
 		return nil, err

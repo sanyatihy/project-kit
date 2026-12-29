@@ -38,6 +38,9 @@ type Claimed struct {
 	Worktree        string
 	WorktreeCreated bool
 	WorktreeErr     error
+
+	// Recovered is true when an earlier attempt from this clone already held the claim.
+	Recovered bool
 }
 
 // ClaimFeature acquires an immutable ID branch with a unique, recoverable git receipt.
@@ -70,6 +73,10 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 				"claiming it would not mention %s", target.Name(), target.ID,
 				target.FilenamePrefix(), target.ID),
 			"make them match — rename the file, or fix the id: — then claim again"}
+	}
+
+	if err := r.remoteAnswers(); err != nil {
+		return nil, err
 	}
 
 	if err := r.PlanError(target); err != nil {
@@ -127,6 +134,9 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 		return nil, err
 	}
 	if res, handled, err := r.resumeClaim(target, remote); handled {
+		if res != nil {
+			res.Recovered = true
+		}
 		return res, err
 	}
 	if !r.HasHistory() {
@@ -173,7 +183,7 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 	}
 
 	if why := r.foundationProblem(); why != "" {
-		return nil, fmt.Errorf("cannot claim from this foundation: %s", why)
+		return nil, coded(r.foundationCode(), fmt.Errorf("cannot claim from this foundation: %s", why))
 	}
 
 	// Cheap and fallible, and worth doing anyway: a claim already visible locally
@@ -199,9 +209,9 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 				"  If it is a leftover from a draft that already merged, end the claim with\n" +
 				"  kit release " + target.ID + " — it refuses if the branch turns out to carry work"
 		}
-		return nil, &NotYours{
+		return nil, coded(CodeClaimed, &NotYours{
 			fmt.Sprintf("%s is already claimed by %s", target.Name(), strings.Join(claims, " and ")),
-			then}
+			then})
 	}
 
 	attempt, err := r.prepareClaim(target)
@@ -218,7 +228,7 @@ func ClaimFeature(r *Repo, id string) (*Claimed, error) {
 			}
 			// Without a creation acknowledgement, retain the receipt until a new read
 			// can distinguish our accepted push from somebody else's acquisition.
-			return nil, fmt.Errorf("claim outcome for %s is unconfirmed; local attempt preserved — retry kit claim %s to reconcile it: %v", branch, id, pushErr)
+			return nil, coded(CodePublicationUnconfirmed, fmt.Errorf("claim outcome for %s is unconfirmed; local attempt preserved — retry kit claim %s to reconcile it: %v", branch, id, pushErr))
 		}
 		r.trackOwnBranch(branch, remote)
 	}

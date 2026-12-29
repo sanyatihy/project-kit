@@ -109,6 +109,35 @@ Existing prose bullets under the heading keep their meaning — they are not box
 never blocked — and `question-informal` reports one only in a doc still open to change.
 Answering is ticking the box: the question stays in the doc as part of its history.
 
+## Dispatch JSON
+
+`kit start <id> --json` prints one object for every outcome. Exit codes are unchanged.
+
+| Field | Meaning |
+| --- | --- |
+| `outcome` | `won` or `recovered` (exit 0), `not_yours` (exit 1), `refused` (exit 2) |
+| `id`, `branch`, `worktree` | the feature, its claim branch and the checkout on this host; empty when not held |
+| `checkout_ready` | the worktree exists; false on a held claim means do not launch an agent |
+| `code`, `fix` | present exactly when something failed, including a held claim without its worktree |
+
+`kit finish --json` keeps its success object. On failure it prints `code`, `fix`,
+`candidate` (the commit checked or pushed) and `publication`: `confirmed`, `unconfirmed`
+or `not_attempted`, which says only that this run sent no push. A confirmed publication
+can still fail its final audit. Open a pull request only on `published: true`.
+
+Stable codes, for callers that act differently on them:
+
+| Code | Meaning |
+| --- | --- |
+| `claimed` | another claimant holds the feature; choose other work |
+| `stale_checkout` | this trunk checkout differs from the published trunk; update it, then retry |
+| `remote_unreachable` | the remote did not answer; retry when it does |
+| `publication_unconfirmed` | a push was sent and its outcome is unknown; retry from this clone to reconcile |
+| `other` | anything else; `fix` is human-readable and not an interface |
+
+New codes may be added; treat an unknown code as `other`. `recovered` is a claim this
+clone already held from an earlier attempt.
+
 ## Release boundary
 
 Submitted means awaiting review. After human merge, the release operator validates trunk,

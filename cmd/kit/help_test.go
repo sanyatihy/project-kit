@@ -218,3 +218,29 @@ func TestCheckRegistryIsSaneAndComplete(t *testing.T) {
 		t.Fatal("the check registry is empty")
 	}
 }
+
+// The compatibility contract binds every stable code and publication state the binary
+// emits, and the dispatch topic names the JSON loop it documents.
+func TestTheContractBindsEveryDispatchCode(t *testing.T) {
+	t.Parallel()
+	contract, err := fs.ReadFile(templates, topics["compatibility"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, code := range []string{kit.CodeClaimed, kit.CodeStaleCheckout, kit.CodeRemoteUnreachable,
+		kit.CodePublicationUnconfirmed, kit.CodeOther, kit.PublicationConfirmed,
+		kit.PublicationUnconfirmed, kit.PublicationNotAttempted} {
+		if !strings.Contains(string(contract), "`"+code+"`") {
+			t.Errorf("compatibility.md does not bind %q", code)
+		}
+	}
+	dispatch, err := fs.ReadFile(templates, topics["dispatch"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []string{"kit next --json", "kit start <id> --json", "kit finish --json"} {
+		if !strings.Contains(string(dispatch), step) {
+			t.Errorf("kit help dispatch does not name %q", step)
+		}
+	}
+}

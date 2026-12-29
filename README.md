@@ -70,6 +70,8 @@ Read `kit help compatibility` before upgrading a project with active work. The
 [compatibility contract](templates/compatibility.md) covers supported platforms, stable
 interfaces, legacy commands and coordinated upgrades across agent machines.
 [Publishing kit](docs/RELEASE.md) gives the post-merge release and installation checks.
+A script that dispatches agents reads `kit help dispatch`: `next`, `start` and `finish`
+speak JSON for every outcome.
 
 ## Developing a project
 
@@ -182,7 +184,7 @@ approval for the human; an agent using the human's credentials has the same perm
 ## Commands
 
 ```sh
-kit start <id> | --plan <round> | --work <outcome>  prepare recorded work
+kit start <id> [--json] | --plan <round> | --work <outcome>  prepare recorded work
 kit finish [--json] [-- <gate argv>]     validate, submit and publish for human review
 kit new   <title...>                     next free ID, date filled in, status Draft
 kit claim <id>                           the claim step of start; exit 1: not yours
@@ -201,7 +203,7 @@ kit audit [--json] [--strict] [--offline]  --strict exits 1 on HIGH, for CI
                                          both exit 2 where there is no docs/features
 kit init  [PATH] [--stack S] [--forge F]
 kit help  [protocol|template|checks|vision|as-built|go-checklist|python-checklist|
-           compatibility|backlog]
+           compatibility|dispatch|backlog]
 kit version
 ```
 

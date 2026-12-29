@@ -313,6 +313,19 @@ belong to the agent runner, not kit.
   Feature outcomes and splitting rules live in the unchanged AGENTS protocol. Optional
   check/checked predictions were removed after zero of 82 docs used them; do not restore ceremony.
 
+## Dispatch JSON
+
+- `start <id> --json` and failing `finish --json` print one object on stdout and nothing
+  else; exit codes match the prose commands. Readiness (`checkout_ready`) is separate from
+  acquisition: a worktree failure never turns a won claim into a failure.
+- A stable code travels as a wrapped error (`coded` in `internal/kit/outcome.go`) set where
+  the cause is known; `ErrorCode` reads it through any wrapping and defaults to `other`.
+  Wording never decides a code. A foundation refusal is `remote_unreachable` when the
+  remote did not answer, `stale_checkout` on a trunk checkout otherwise.
+- A finish failure from the gate onward carries its candidate and publication state
+  (`publicationError`), so a gate that moves HEAD still reports the commit it checked.
+  Earlier failures report HEAD as `not_attempted`.
+
 ## Verification and release
 
 ```sh
